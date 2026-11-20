@@ -23,6 +23,10 @@ class MovimientoInventario(models.Model):
         PRESTAMO = 'PRESTAMO', 'Préstamo a Cliente'
         DEVOLUCION = 'DEVOLUCION', 'Devolución de Préstamo'
         AJUSTE = 'AJUSTE', 'Ajuste de Inventario'
+        VENTA = 'VENTA', 'Venta (llenos que salen en reparto)'
+        RECEPCION_VACIO = 'RECEPCION_VACIO', 'Recepción de vacío del cliente'
+        SALIDA_PLANTA = 'SALIDA_PLANTA', 'Salida de vacíos a planta'
+        CARGA_INICIAL = 'CARGA_INICIAL', 'Carga inicial RN-09'
 
     class EstadoBalon(models.TextChoices):
         LLENO = 'LLENO', 'Balón Lleno'
@@ -65,6 +69,24 @@ class MovimientoInventario(models.Model):
         null=True,
         verbose_name='Motivo u Observación'
     )
+    venta = models.ForeignKey(
+        'ventas.Venta',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='movimientos',
+        verbose_name='Venta de origen'
+    )
+    prestamo = models.ForeignKey(
+        'inventario.Prestamo',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='movimientos',
+        verbose_name='Préstamo de origen'
+    )
+    proveedor = models.CharField(max_length=150, blank=True, null=True, verbose_name='Proveedor / Planta')
+    documento_ref = models.CharField(max_length=50, blank=True, null=True, verbose_name='Documento de referencia')
 
     class Meta:
         verbose_name = 'Movimiento de Inventario'
@@ -136,6 +158,31 @@ class Prestamo(models.Model):
         blank=True,
         verbose_name='Fecha real de devolución'
     )
+    venta_origen = models.ForeignKey(
+        'ventas.Venta',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='prestamos',
+        verbose_name='Venta de origen (RN-17)'
+    )
+    pedido = models.ForeignKey(
+        'reparto.Pedido',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='prestamos',
+        verbose_name='Pedido de origen'
+    )
+    es_saldo_inicial = models.BooleanField(default=False, verbose_name='Préstamo de carga inicial')
+    producto_devuelto = models.ForeignKey(
+        Producto,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='devoluciones_recibidas',
+        verbose_name='Producto devuelto (RN-16)'
+    )
 
     class Meta:
         verbose_name = 'Préstamo de Balón'
@@ -188,40 +235,50 @@ class Prestamo(models.Model):
         with transaction.atomic():
             super().save(*args, **kwargs)
 
-            # Si es un nuevo préstamo, registramos el movimiento de descuento de LLENO
-            if is_new:
+            # RN-17/B-13: si el préstamo viene de una venta o de la carga inicial,
+            # los llenos ya salieron (o ya están contados), así que no se descuentan otra vez.
+            if is_new and not self.venta_origen_id and not self.es_saldo_inicial:
                 MovimientoInventario.objects.create(
                     producto=self.producto,
                     tipo_movimiento=MovimientoInventario.TipoMovimiento.PRESTAMO,
                     estado_balon=MovimientoInventario.EstadoBalon.LLENO,
                     cantidad=self.cantidad,
                     usuario=self.repartidor,
-                    motivo=f"Préstamo #{self.id} a cliente {self.cliente.nombre} (DNI: {self.cliente.documento})"
+                    prestamo=self,
+                    motivo=f"Préstamo #{self.id} a cliente {self.cliente.nombre}"
                 )
 
     @transaction.atomic
-    def registrar_devolucion(self, usuario=None):
+    def registrar_devolucion(self, usuario=None, producto_devuelto=None):
         """
-        Registra la devolución del préstamo:
-        1. Valida que el préstamo esté en estado ACTIVO.
-        2. Marca el estado como DEVUELTO y fija la fecha_devolucion.
-        3. Crea automáticamente un MovimientoInventario de tipo DEVOLUCION (sumando al stock de vacíos).
+        Registra la devolución del préstamo (RN-16):
+        1. Valida que esté ACTIVO.
+        2. Acepta un vacío de otra marca siempre que el tamaño sea el mismo.
+        3. Suma los vacíos al producto devuelto y cierra el préstamo.
         """
         if self.estado == self.EstadoPrestamo.DEVUELTO:
             raise ValueError(f"El préstamo #{self.id} ya fue devuelto previamente el {self.fecha_devolucion}.")
 
+        destino = producto_devuelto or self.producto
+        if destino.tamano != self.producto.tamano:
+            raise ValueError(
+                f"El balón devuelto debe ser del mismo tamaño ({self.producto.tamano}); "
+                f"se indicó {destino.tamano}."
+            )
+
         ahora = timezone.now()
         self.estado = self.EstadoPrestamo.DEVUELTO
         self.fecha_devolucion = ahora
-        self.save(update_fields=['estado', 'fecha_devolucion'])
+        self.producto_devuelto = destino
+        self.save(update_fields=['estado', 'fecha_devolucion', 'producto_devuelto'])
 
-        # Generar movimiento que suma al stock de vacíos
         movimiento = MovimientoInventario.objects.create(
-            producto=self.producto,
+            producto=destino,
             tipo_movimiento=MovimientoInventario.TipoMovimiento.DEVOLUCION,
             estado_balon=MovimientoInventario.EstadoBalon.VACIO,
             cantidad=self.cantidad,
             usuario=usuario or self.repartidor,
+            prestamo=self,
             fecha_hora=ahora,
             motivo=f"Devolución de préstamo #{self.id} - Cliente: {self.cliente.nombre}"
         )

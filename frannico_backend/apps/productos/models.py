@@ -60,15 +60,18 @@ class Producto(models.Model):
 
         movimientos = MovimientoInventario.objects.filter(producto=self, estado_balon='LLENO')
 
-        ingresos = movimientos.filter(tipo_movimiento='INGRESO').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
+        ingresos = movimientos.filter(
+            tipo_movimiento__in=['INGRESO', 'CARGA_INICIAL']
+        ).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
         salidas = movimientos.filter(tipo_movimiento='SALIDA').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
+        ventas = movimientos.filter(tipo_movimiento='VENTA').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
         prestamos = movimientos.filter(tipo_movimiento='PRESTAMO').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
-        
+
         # En ajustes: si la cantidad fue positiva suma, si fue negativa resta
         ajustes_pos = movimientos.filter(tipo_movimiento='AJUSTE', cantidad__gt=0).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
         ajustes_neg = movimientos.filter(tipo_movimiento='AJUSTE', cantidad__lt=0).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
 
-        total = ingresos - salidas - prestamos + ajustes_pos + ajustes_neg
+        total = ingresos - salidas - ventas - prestamos + ajustes_pos + ajustes_neg
         return max(0, total)
 
     @property
@@ -84,14 +87,19 @@ class Producto(models.Model):
 
         movimientos = MovimientoInventario.objects.filter(producto=self, estado_balon='VACIO')
 
-        ingresos = movimientos.filter(tipo_movimiento='INGRESO').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
+        ingresos = movimientos.filter(
+            tipo_movimiento__in=['INGRESO', 'CARGA_INICIAL']
+        ).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
         devoluciones = movimientos.filter(tipo_movimiento='DEVOLUCION').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
-        salidas = movimientos.filter(tipo_movimiento='SALIDA').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
-        
+        recepciones = movimientos.filter(tipo_movimiento='RECEPCION_VACIO').aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
+        salidas = movimientos.filter(
+            tipo_movimiento__in=['SALIDA', 'SALIDA_PLANTA']
+        ).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
+
         ajustes_pos = movimientos.filter(tipo_movimiento='AJUSTE', cantidad__gt=0).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
         ajustes_neg = movimientos.filter(tipo_movimiento='AJUSTE', cantidad__lt=0).aggregate(models.Sum('cantidad'))['cantidad__sum'] or 0
 
-        total = ingresos + devoluciones - salidas + ajustes_pos + ajustes_neg
+        total = ingresos + devoluciones + recepciones - salidas + ajustes_pos + ajustes_neg
         return max(0, total)
 
     @property

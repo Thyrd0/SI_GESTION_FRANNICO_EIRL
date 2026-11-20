@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta
 
 from rest_framework import mixins, viewsets, status
@@ -17,6 +18,7 @@ from .serializers import (
 )
 from apps.productos.models import Producto
 from apps.usuarios.models import User
+from apps.ventas.models import Venta
 from apps.usuarios.permissions import (
     IsAdmin,
     IsAdminOrAlmacenOrChofer,
@@ -135,14 +137,24 @@ class PrestamoViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
             )
 
         usuario = request.user if request.user.is_authenticated else None
+        producto_devuelto = None
+        producto_id = request.data.get('producto_devuelto')
+        if producto_id:
+            try:
+                producto_devuelto = Producto.objects.get(pk=producto_id)
+            except (Producto.DoesNotExist, TypeError, ValueError):
+                return Response({'error': 'El producto devuelto no existe.'}, status=status.HTTP_400_BAD_REQUEST)
+
         try:
-            movimiento = prestamo.registrar_devolucion(usuario=usuario)
+            movimiento = prestamo.registrar_devolucion(
+                usuario=usuario, producto_devuelto=producto_devuelto
+            )
             return Response(
                 {
                     'mensaje': f'Devolución registrada exitosamente. {prestamo.cantidad} balones vacíos ingresados al almacén.',
                     'prestamo': PrestamoSerializer(prestamo).data,
                     'movimiento_id': movimiento.id,
-                    'stock_actual_vacios': prestamo.producto.stock_vacios
+                    'stock_actual_vacios': movimiento.producto.stock_vacios
                 },
                 status=status.HTTP_200_OK
             )
@@ -209,10 +221,8 @@ class StockAPIView(APIView):
 class CargaInicialAPIView(APIView):
     """
     GET  /api/inventario/carga-inicial/ → estado de la marca única (RN-09).
-    POST /api/inventario/carga-inicial/ → siembra el stock de apertura y los
-    préstamos vigentes, una sola vez.
-
-    Las deudas abiertas se incorporarán cuando el módulo de Ventas exista.
+    POST /api/inventario/carga-inicial/ → siembra el stock de apertura, los
+    préstamos vigentes y las deudas abiertas, una sola vez (B-07).
     """
 
     permission_classes = (IsAdmin,)
@@ -297,16 +307,36 @@ class CargaInicialAPIView(APIView):
                         fecha_prestamo=fecha_prestamo,
                         fecha_compromiso_devolucion=compromiso,
                         estado=Prestamo.EstadoPrestamo.ACTIVO,
+                        es_saldo_inicial=True,
                     )
                 )
             if prestamos_a_crear:
                 Prestamo.objects.bulk_create(prestamos_a_crear)
+
+            deudas_a_crear = []
+            for deuda in datos.get('deudas', []):
+                deudas_a_crear.append(
+                    Venta(
+                        cliente=deuda['cliente'],
+                        repartidor=usuario if getattr(usuario, 'rol', None) == User.Rol.REPARTIDOR else None,
+                        total=deuda['monto'],
+                        saldo_pendiente=deuda['monto'],
+                        estado=Venta.Estado.FIADA,
+                        fecha_compromiso_pago=deuda.get('fecha_compromiso_pago'),
+                        observaciones=deuda.get('observacion') or None,
+                        es_saldo_inicial=True,
+                        client_uuid=f"deuda-inicial-{uuid.uuid4()}",
+                    )
+                )
+            if deudas_a_crear:
+                Venta.objects.bulk_create(deudas_a_crear)
 
         return Response(
             {
                 'mensaje': 'Carga inicial registrada correctamente.',
                 'productos': len(datos['items']),
                 'prestamos': len(prestamos_a_crear),
+                'deudas': len(deudas_a_crear),
             },
             status=status.HTTP_201_CREATED,
         )

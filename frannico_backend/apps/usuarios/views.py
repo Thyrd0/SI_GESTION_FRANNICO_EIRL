@@ -3,6 +3,10 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework import viewsets
+
+from .models import User
+from .permissions import PuedeAsignarPedido
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
@@ -103,3 +107,13 @@ class MeView(APIView):
 
     def get(self, request, *args, **kwargs):
         return Response(UsuarioSerializer(request.user).data, status=status.HTTP_200_OK)
+
+
+class RepartidorViewSet(viewsets.ReadOnlyModelViewSet):
+    """GET /api/auth/repartidores/ — catálogo para asignar pedidos (RF-REP-02)."""
+
+    serializer_class = UsuarioSerializer
+    permission_classes = (PuedeAsignarPedido,)
+
+    def get_queryset(self):
+        return User.objects.filter(rol=User.Rol.REPARTIDOR, is_active=True).order_by('first_name', 'username')

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from django.utils import timezone
 from datetime import timedelta
@@ -97,6 +99,10 @@ class PrestamoSerializer(serializers.ModelSerializer):
             'cantidad',
             'repartidor',
             'repartidor_nombre',
+            'producto_devuelto',
+            'venta_origen',
+            'pedido',
+            'es_saldo_inicial',
             'fecha_prestamo',
             'fecha_compromiso_devolucion',
             'estado',
@@ -104,7 +110,10 @@ class PrestamoSerializer(serializers.ModelSerializer):
             'dias_atraso',
             'esta_vencido',
         ]
-        read_only_fields = ['id', 'fecha_prestamo', 'estado', 'fecha_devolucion']
+        read_only_fields = [
+            'id', 'fecha_prestamo', 'estado', 'fecha_devolucion',
+            'producto_devuelto', 'venta_origen', 'pedido', 'es_saldo_inicial',
+        ]
 
     def get_repartidor_nombre(self, obj):
         if not obj.repartidor:
@@ -168,6 +177,16 @@ class CargaInicialPrestamoSerializer(serializers.Serializer):
     fecha_compromiso_devolucion = serializers.DateField(required=False, allow_null=True)
 
 
+class CargaInicialDeudaSerializer(serializers.Serializer):
+    """Deuda heredada (B-07): se convierte en una Venta FIADA de saldo inicial."""
+
+    cliente = serializers.PrimaryKeyRelatedField(queryset=Cliente.objects.all())
+    monto = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
+    fecha_compromiso_pago = serializers.DateField(required=False, allow_null=True)
+    observacion = serializers.CharField(required=False, allow_blank=True, default='')
+
+
 class CargaInicialSerializer(serializers.Serializer):
     items = CargaInicialItemSerializer(many=True)
     prestamos = CargaInicialPrestamoSerializer(many=True, required=False, default=[])
+    deudas = CargaInicialDeudaSerializer(many=True, required=False, default=[])

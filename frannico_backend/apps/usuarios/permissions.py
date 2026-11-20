@@ -43,8 +43,8 @@ class IsAdminOrRepartidor(TieneUnoDeLosRoles):
 class PuedeDevolverPrestamo(TieneUnoDeLosRoles):
     """
     RF-INV-06/RN-16: la devolución se registra desde el campo o desde almacén.
-    Se incluye a CHOFER como supuesto por confirmar (RN-11 lo habilita para
-    entradas y salidas de balones, y la devolución suma vacíos al almacén).
+    Se incluye a CHOFER (confirmado): RN-11 lo habilita para entradas y salidas
+    de balones, y la devolución suma vacíos al almacén.
     """
 
     ROLES = (
@@ -53,3 +53,37 @@ class PuedeDevolverPrestamo(TieneUnoDeLosRoles):
         User.Rol.ALMACEN,
         User.Rol.CHOFER,
     )
+
+
+class PuedeRegistrarPedido(TieneUnoDeLosRoles):
+    """RF-REP-01 / respuesta Q4: pedidos los registran dueño, secretaría y repartidor."""
+
+    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIADO, User.Rol.REPARTIDOR)
+
+
+class PuedeAsignarPedido(TieneUnoDeLosRoles):
+    """RF-REP-02: la asignación de la ruta la hace dueño o secretaría."""
+
+    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIADO)
+
+
+class PuedeRegistrarVenta(TieneUnoDeLosRoles):
+    """RF-VEN-01/RN-07: la venta se registra desde el celular del repartidor."""
+
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR)
+
+
+class PuedeConciliarFise(TieneUnoDeLosRoles):
+    """RN-06: solo el dueño afilia/canjea los vales por SMS."""
+
+    ROLES = (User.Rol.ADMIN,)
+
+
+class PuedeGestionarCierre(TieneUnoDeLosRoles):
+    """RN-20: solo el repartidor registra el cierre; el dueño cuadra/concilia."""
+
+    ROLES = (User.Rol.REPARTIDOR,)
+
+
+class PuedeConciliarCierre(TieneUnoDeLosRoles):
+    ROLES = (User.Rol.ADMIN,)

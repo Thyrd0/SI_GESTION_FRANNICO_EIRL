@@ -28,6 +28,13 @@ def filtro_carga_inicial():
 
 def carga_inicial_registrada():
     """True si ya existe cualquier movimiento de la carga inicial."""
+    from django.apps import apps
+
     from .models import MovimientoInventario
 
-    return MovimientoInventario.objects.filter(filtro_carga_inicial()).exists()
+    if MovimientoInventario.objects.filter(filtro_carga_inicial()).exists():
+        return True
+    # Una carga con solo deudas no generaría movimientos; la deuda inicial
+    # también es marca de carga única (B-07).
+    Venta = apps.get_model('ventas', 'Venta')
+    return Venta.objects.filter(es_saldo_inicial=True).exists()
