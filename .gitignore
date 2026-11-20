@@ -13,6 +13,7 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 frannico_backend/db.sqlite3
+frannico_backend/frannico_sqlite.json
 ESTADO_ACTUAL.md
 AGENTES.md
 Contexto_Proyecto_FranNico.md

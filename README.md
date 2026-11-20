@@ -25,6 +25,7 @@ Estos últimos cambios se conservan solo mientras la aplicación está abierta. 
 - Node.js 18 o posterior
 - npm
 - Python 3.10 o posterior y pip
+- PostgreSQL 17 en local (servicio `postgresql-x64-17`) y `psql` en el PATH
 
 ## Iniciar el proyecto completo
 
@@ -38,12 +39,44 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+
+# Crear la BD y el usuario frannico (pide la clave del superusuario postgres)
+& 'D:\Program Files\PostgreSQL\17\bin\psql.exe' -U postgres -f scripts/postgres_setup.sql
+
+copy .env.example .env
 python manage.py migrate
 python manage.py seed_inventario
 python manage.py runserver 8000
 ```
 
-El backend quedará disponible en `http://127.0.0.1:8000/`.
+El backend quedará disponible en `http://127.0.0.1:8000/`. La conexión se controla con `DATABASE_URL` en `frannico_backend/.env` (por defecto apunta a `postgresql://frannico:frannico_local_2026@127.0.0.1:5432/frannico`).
+
+Para traer los datos del SQLite anterior en vez de usar el seed:
+
+```powershell
+# 1) Volcar desde SQLite (la variable de entorno gana sobre el .env)
+$env:DATABASE_URL = 'sqlite:///db.sqlite3'
+python manage.py dumpdata usuarios clientes productos inventario --indent 2 -o frannico_sqlite.json
+
+# 2) Cargar en PostgreSQL (quita la variable o reinicia la terminal para usar el .env)
+Remove-Item Env:DATABASE_URL
+python manage.py migrate
+python manage.py loaddata frannico_sqlite.json
+```
+
+`seed_inventario` y `loaddata` son alternativas: usa una u otra, no ambas sobre la misma BD.
+
+### Limpiar solo los datos de demostración
+
+Cuando existan datos reales en la misma BD, `flush` borraría todo. Para eliminar únicamente lo creado por `seed_inventario`:
+
+```powershell
+python manage.py reset_demo_data --dry-run   # ver cuántos registros se borrarían
+python manage.py reset_demo_data             # pide confirmación
+python manage.py reset_demo_data --noinput   # sin confirmación
+```
+
+El comando elimina préstamos, movimientos e históricos asociados, productos, clientes y usuarios de prueba, en ese orden y dentro de una transacción. No toca `django_migrations`, ni sesiones/tokens, ni registros que no correspondan a la demo. Si hay movimientos reales asociados a productos demo, se detiene con un error en vez de borrar parcialmente.
 
 Usuarios de prueba creados por `seed_inventario`:
 
@@ -90,6 +123,9 @@ Puedes fijar la URL manualmente en `.env` (el cliente agrega `/api` si falta).
 | `npm run build` | Genera la versión de producción en `dist/`. |
 | `npm run preview` | Sirve localmente la compilación existente en `dist/`. Ejecuta primero `npm run build`. |
 | `python manage.py check` | Valida la configuración de Django. |
+| `python manage.py migrate` | Aplica las migraciones en PostgreSQL. |
+| `python manage.py seed_inventario` | Carga los datos de demostración. |
+| `python manage.py reset_demo_data [--dry-run] [--noinput]` | Elimina solo los datos de demostración. |
 | `python manage.py runserver 8000` | Inicia el backend Django (desde `frannico_backend/` y con el entorno virtual activo). |
 
 ## Tecnologías
@@ -99,7 +135,7 @@ Puedes fijar la URL manualmente en `.env` (el cliente agrega `/api` si falta).
 - Tailwind CSS 3
 - Lucide React
 - Django 5, Django REST Framework y Simple JWT
-- SQLite en desarrollo; PostgreSQL configurable con `DATABASE_URL`
+- PostgreSQL local; `DATABASE_URL` permite cambiar la instancia
 
 ## Estructura principal
 

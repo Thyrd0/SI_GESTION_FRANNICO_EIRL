@@ -77,17 +77,12 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
-# Default: SQLite para desarrollo local ágil, configurable a PostgreSQL para producción
-DATABASE_URL = os.environ.get('DATABASE_URL')
-if DATABASE_URL:
-    DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+# PostgreSQL local por defecto; DATABASE_URL permite apuntar a otra instancia.
+DATABASE_URL = os.environ.get(
+    'DATABASE_URL',
+    'postgresql://frannico:frannico_local_2026@127.0.0.1:5432/frannico',
+)
+DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
 
 # Modelo de usuario personalizado según RN de roles
 AUTH_USER_MODEL = 'usuarios.User'
