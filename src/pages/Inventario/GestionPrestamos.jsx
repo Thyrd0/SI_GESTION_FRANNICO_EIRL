@@ -124,9 +124,7 @@ export function GestionPrestamos({
     <div className="space-y-6 pb-12">
       {/* Header */}
       <div className="border-b border-linea pb-4">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-acero">
-          Módulo de Inventario / FranNico GLP
-        </span>
+        <span className="eyebrow">Módulo de Inventario / FranNico GLP</span>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-tinta">
           Control y Gestión de Préstamos
         </h1>
@@ -138,7 +136,7 @@ export function GestionPrestamos({
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-[3px] border border-linea bg-papel p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-acero">Préstamos Activos</p>
+          <p className="eyebrow">Préstamos Activos</p>
           <p className="mt-2 font-display text-4xl sm:text-5xl font-bold text-tinta tabular-nums">
             {number(stats.totalActivos)}
           </p>
@@ -157,7 +155,7 @@ export function GestionPrestamos({
         </div>
 
         <div className="rounded-[3px] border border-linea bg-papel p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-acero">Balones en la Calle</p>
+          <p className="eyebrow">Balones en la Calle</p>
           <p className="mt-2 font-display text-4xl sm:text-5xl font-bold text-brass tabular-nums">
             {number(stats.balonesEnCalle)}
           </p>
@@ -165,7 +163,7 @@ export function GestionPrestamos({
         </div>
 
         <div className="rounded-[3px] border border-linea bg-papel p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-acero">Préstamos Devueltos</p>
+          <p className="eyebrow">Préstamos Devueltos</p>
           <p className="mt-2 font-display text-4xl sm:text-5xl font-bold text-pino tabular-nums">
             {number(stats.totalDevueltos)}
           </p>

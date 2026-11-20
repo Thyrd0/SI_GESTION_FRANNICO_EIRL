@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.venv/
 dev-out.log
 dev-err.log
 *.local
@@ -8,3 +9,11 @@ dev-err.log
 !.env.example
 .DS_Store
 Thumbs.db
+.agents
+__pycache__/
+*.py[cod]
+frannico_backend/db.sqlite3
+ESTADO_ACTUAL.md
+AGENTES.md
+Contexto_Proyecto_FranNico.md
+

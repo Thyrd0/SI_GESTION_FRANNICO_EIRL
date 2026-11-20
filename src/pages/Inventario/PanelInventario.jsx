@@ -26,7 +26,7 @@ function StatCard({ label, value, hint, tone, glyphTone }) {
     <div className="rounded-[3px] border border-linea bg-papel p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-acero">{label}</p>
+          <p className="eyebrow">{label}</p>
           <p className={`mt-2 font-display text-4xl sm:text-5xl font-bold leading-none tracking-[-0.04em] tabular-nums ${tone}`}>
             {number(value)}
           </p>
@@ -183,9 +183,7 @@ export function PanelInventario({
       {/* Header con títulos y botones de acción principales */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-linea pb-4">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-acero">
-            Módulo de Inventario / FranNico GLP
-          </span>
+          <span className="eyebrow">Módulo de Inventario / FranNico GLP</span>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-tinta">
             Control de Balones y Precios
           </h1>

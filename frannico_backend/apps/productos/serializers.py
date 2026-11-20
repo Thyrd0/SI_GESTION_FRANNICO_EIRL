@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import Producto, PrecioHistorico
 
@@ -55,5 +57,19 @@ class ActualizarPrecioSerializer(serializers.Serializer):
     """
     Serializer para el endpoint de actualización de precio vigente con registro histórico.
     """
-    nuevo_precio = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=0.01)
+    nuevo_precio = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal('0.01'))
     fecha_inicio = serializers.DateField(required=False, allow_null=True)
+
+
+class ActualizacionMasivaPrecioSerializer(serializers.Serializer):
+    """RNF-09: actualización simple de precios por criterio (marca/tamaño)."""
+
+    incremento = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal('0.01'))
+    marca = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    tamano = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    fecha_inicio = serializers.DateField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if not attrs.get('marca') and not attrs.get('tamano'):
+            raise serializers.ValidationError('Indica al menos una marca o un tamaño para la actualización masiva.')
+        return attrs

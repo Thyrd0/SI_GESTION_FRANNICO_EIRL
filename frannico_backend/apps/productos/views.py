@@ -1,8 +1,14 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from apps.usuarios.permissions import IsAdminOrAlmacen
 from .models import Producto, PrecioHistorico
-from .serializers import ProductoSerializer, PrecioHistoricoSerializer, ActualizarPrecioSerializer
+from .serializers import (
+    ProductoSerializer,
+    PrecioHistoricoSerializer,
+    ActualizarPrecioSerializer,
+    ActualizacionMasivaPrecioSerializer,
+)
 
 class ProductoViewSet(viewsets.ModelViewSet):
     """
@@ -10,6 +16,18 @@ class ProductoViewSet(viewsets.ModelViewSet):
     """
     queryset = Producto.objects.all().order_by('marca', 'tamano', 'tipo_balon')
     serializer_class = ProductoSerializer
+
+    def get_permissions(self):
+        if self.action in (
+            'create',
+            'update',
+            'partial_update',
+            'destroy',
+            'actualizar_precio',
+            'actualizar_precios_masivos',
+        ):
+            return [IsAdminOrAlmacen()]
+        return super().get_permissions()
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -45,6 +63,39 @@ class ProductoViewSet(viewsets.ModelViewSet):
                 'producto': ProductoSerializer(producto).data
             },
             status=status.HTTP_200_OK
+        )
+
+    @action(detail=False, methods=['post'], url_path='actualizar-precios')
+    def actualizar_precios_masivos(self, request):
+        """
+        POST /api/productos/catalogo/actualizar-precios/
+        RNF-09: suma un incremento a todos los productos activos que coincidan
+        con la marca y/o tamaño indicados, registrando historial por cada uno.
+        """
+        serializer = ActualizacionMasivaPrecioSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        datos = serializer.validated_data
+        productos = Producto.objects.filter(activo=True)
+        if datos.get('marca'):
+            productos = productos.filter(marca__iexact=datos['marca'])
+        if datos.get('tamano'):
+            productos = productos.filter(tamano__iexact=datos['tamano'])
+
+        actualizados = []
+        for producto in productos:
+            producto.actualizar_precio(
+                nuevo_precio=producto.precio_actual + datos['incremento'],
+                fecha_inicio=datos.get('fecha_inicio'),
+            )
+            actualizados.append(ProductoSerializer(producto).data)
+
+        return Response(
+            {
+                'mensaje': f'{len(actualizados)} producto(s) actualizado(s).',
+                'productos': actualizados,
+            },
+            status=status.HTTP_200_OK,
         )
 
 

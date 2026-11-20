@@ -1,17 +1,44 @@
-import { useEffect, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const CLOSE_DURATION = 180
 
 export function Modal({ open, onClose, title, description, children, size = 'md' }) {
   const panelRef = useRef(null)
+  const closeTimer = useRef(null)
+  const closingRef = useRef(false)
+  const onCloseRef = useRef(onClose)
+  const [closing, setClosing] = useState(false)
   const titleId = useId()
   const descriptionId = useId()
 
+  onCloseRef.current = onClose
+
+  // Toda salida pasa por aquí: mismo camino de entrada y foco devuelto al origen.
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    setClosing(true)
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) {
+      onCloseRef.current()
+      return
+    }
+    closeTimer.current = window.setTimeout(() => onCloseRef.current(), CLOSE_DURATION)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+
   useEffect(() => {
     if (!open) return undefined
+
+    closingRef.current = false
+    setClosing(false)
+    const previousFocus = document.activeElement
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const timer = window.setTimeout(() => panelRef.current?.focus(), 20)
@@ -19,7 +46,7 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        requestClose()
         return
       }
       if (event.key !== 'Tab' || !panelRef.current) return
@@ -46,8 +73,9 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
       window.clearTimeout(timer)
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', handleKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
     }
-  }, [open, onClose])
+  }, [open, requestClose])
 
   if (!open) return null
 
@@ -59,7 +87,11 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="absolute inset-0 animate-fade-in bg-tinta/60" onClick={onClose} aria-hidden="true" />
+      <div
+        className={`absolute inset-0 bg-tinta/60 ${closing ? 'animate-fade-out' : 'animate-fade-in'}`}
+        onClick={requestClose}
+        aria-hidden="true"
+      />
       <div
         ref={panelRef}
         role="dialog"
@@ -67,7 +99,9 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`relative flex max-h-[94dvh] w-full animate-sheet-in flex-col overflow-hidden rounded-t-[18px] border border-linea bg-hueso outline-none sm:rounded-[5px] ${widths[size]}`}
+        className={`relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[18px] border border-linea bg-hueso outline-none sm:rounded-[5px] ${
+          closing ? 'animate-sheet-out' : 'animate-sheet-in'
+        } ${widths[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-linea bg-papel px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -82,8 +116,8 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-acero transition-colors hover:bg-neblina hover:text-tinta"
+            onClick={requestClose}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-acero hover:bg-neblina hover:text-tinta"
             aria-label="Cerrar"
           >
             <X className="h-5 w-5" />

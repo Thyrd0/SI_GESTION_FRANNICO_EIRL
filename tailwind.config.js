@@ -37,11 +37,26 @@ export default {
           from: { opacity: '0', transform: 'translateY(8px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        'sheet-out': {
+          from: { opacity: '1', transform: 'translateY(0)' },
+          to: { opacity: '0', transform: 'translateY(14px)' },
+        },
+        'fade-out': {
+          from: { opacity: '1' },
+          to: { opacity: '0' },
+        },
+        'toast-out': {
+          from: { opacity: '1', transform: 'translateY(0)' },
+          to: { opacity: '0', transform: 'translateY(6px)' },
+        },
       },
       animation: {
         'sheet-in': 'sheet-in 220ms cubic-bezier(.2,.8,.2,1) both',
+        'sheet-out': 'sheet-out 180ms cubic-bezier(.4,0,.8,.2) both',
         'fade-in': 'fade-in 160ms ease-out both',
+        'fade-out': 'fade-out 180ms ease-in both',
         'toast-in': 'toast-in 200ms cubic-bezier(.2,.8,.2,1) both',
+        'toast-out': 'toast-out 180ms cubic-bezier(.4,0,.8,.2) both',
       },
     },
   },

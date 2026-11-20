@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.decorators import action
@@ -8,9 +10,11 @@ from .models import MovimientoInventario, Prestamo
 from .serializers import (
     MovimientoInventarioSerializer,
     PrestamoSerializer,
-    StockResumenSerializer
+    StockResumenSerializer,
+    CargaInicialSerializer,
 )
 from apps.productos.models import Producto
+from apps.usuarios.permissions import IsAdmin
 
 class MovimientoInventarioViewSet(viewsets.ModelViewSet):
     """
@@ -169,3 +173,90 @@ class StockAPIView(APIView):
 
         serializer = StockResumenSerializer(data)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class CargaInicialAPIView(APIView):
+    """
+    POST /api/inventario/carga-inicial/
+    RN-09 / RF-INV-11: siembra el stock de apertura y los préstamos vigentes.
+
+    Las deudas abiertas se incorporarán cuando el módulo de Ventas exista.
+    """
+
+    permission_classes = (IsAdmin,)
+    MOTIVO = 'Carga inicial RN-09'
+
+    def post(self, request, *args, **kwargs):
+        if MovimientoInventario.objects.filter(motivo=self.MOTIVO).exists():
+            return Response(
+                {'error': 'La carga inicial ya fue registrada. No se puede repetir para evitar duplicar stock.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = CargaInicialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        usuario = request.user if request.user.is_authenticated else None
+
+        with transaction.atomic():
+            for item in datos['items']:
+                producto = item['producto']
+                if item['llenos']:
+                    MovimientoInventario.objects.create(
+                        producto=producto,
+                        tipo_movimiento=MovimientoInventario.TipoMovimiento.INGRESO,
+                        estado_balon=MovimientoInventario.EstadoBalon.LLENO,
+                        cantidad=item['llenos'],
+                        usuario=usuario,
+                        motivo=self.MOTIVO,
+                    )
+                if item['vacios']:
+                    MovimientoInventario.objects.create(
+                        producto=producto,
+                        tipo_movimiento=MovimientoInventario.TipoMovimiento.INGRESO,
+                        estado_balon=MovimientoInventario.EstadoBalon.VACIO,
+                        cantidad=item['vacios'],
+                        usuario=usuario,
+                        motivo=self.MOTIVO,
+                    )
+
+            prestamos_a_crear = []
+            for item in datos.get('prestamos', []):
+                cliente = item['cliente']
+                producto = item['producto']
+
+                fecha_prestamo = item.get('fecha_prestamo')
+                if fecha_prestamo:
+                    fecha_prestamo = timezone.make_aware(
+                        datetime.combine(fecha_prestamo, datetime.min.time())
+                    )
+                else:
+                    fecha_prestamo = timezone.now()
+                compromiso = item.get('fecha_compromiso_devolucion') or (
+                    fecha_prestamo.date() + timedelta(days=7)
+                )
+
+                # bulk_create evita el save() que generaría un movimiento PRESTAMO:
+                # esos balones ya están incluidos en el stock inicial.
+                prestamos_a_crear.append(
+                    Prestamo(
+                        cliente=cliente,
+                        producto=producto,
+                        cantidad=item['cantidad'],
+                        repartidor=usuario,
+                        fecha_prestamo=fecha_prestamo,
+                        fecha_compromiso_devolucion=compromiso,
+                        estado=Prestamo.EstadoPrestamo.ACTIVO,
+                    )
+                )
+            if prestamos_a_crear:
+                Prestamo.objects.bulk_create(prestamos_a_crear)
+
+        return Response(
+            {
+                'mensaje': 'Carga inicial registrada correctamente.',
+                'productos': len(datos['items']),
+                'prestamos': len(prestamos_a_crear),
+            },
+            status=status.HTTP_201_CREATED,
+        )

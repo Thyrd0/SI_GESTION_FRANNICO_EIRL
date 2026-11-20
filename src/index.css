@@ -11,6 +11,10 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  button {
+    touch-action: manipulation;
+  }
+
   body {
     @apply bg-hueso font-sans text-tinta antialiased;
   }
@@ -57,6 +61,24 @@
   }
 }
 
+@layer utilities {
+  /* Respuesta inmediata: el control reacciona al pulsar, no al soltar. */
+  button:not(:disabled) {
+    transition-property: transform, color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 110ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  /* Etiqueta pequeña: tracking positivo y peso fuerte para legibilidad. */
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.08em] text-acero;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -65,5 +87,37 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Sin escala ni desplazamiento: el cambio de color basta como feedback. */
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+
+  .animate-sheet-in,
+  .animate-sheet-out,
+  .animate-toast-in,
+  .animate-toast-out {
+    animation-name: none !important;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [class*='backdrop-blur'] {
+    backdrop-filter: none !important;
+    background-color: #fbfcf8 !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :focus-visible {
+    outline-width: 3px;
+    outline-color: #0e4458;
+  }
+
+  .field-control,
+  .btn-secondary {
+    border-color: #5d6b67;
   }
 }

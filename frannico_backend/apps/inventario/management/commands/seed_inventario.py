@@ -24,9 +24,8 @@ class Command(BaseCommand):
                 'is_superuser': True,
             }
         )
-        if not admin.has_usable_password():
-            admin.set_password('admin123')
-            admin.save()
+        admin.set_password('admin123')
+        admin.save()
 
         repartidor, _ = User.objects.get_or_create(
             username='luis.chavez',
@@ -37,6 +36,8 @@ class Command(BaseCommand):
                 'telefono': '949 112 334',
             }
         )
+        repartidor.set_password('repartidor123')
+        repartidor.save()
 
         almacenero, _ = User.objects.get_or_create(
             username='marco.ruiz',
@@ -47,6 +48,8 @@ class Command(BaseCommand):
                 'telefono': '944 556 778',
             }
         )
+        almacenero.set_password('almacen123')
+        almacenero.save()
 
         # 2. Catálogo de Productos
         catalogo = [
@@ -180,4 +183,4 @@ class Command(BaseCommand):
                     estado=Prestamo.EstadoPrestamo.ACTIVO,
                 )
 
-        self.stdout.write(self.style.SUCCESS("✓ Datos iniciales de inventario y préstamos cargados exitosamente."))
+        self.stdout.write(self.style.SUCCESS("Datos iniciales de inventario y préstamos cargados exitosamente."))

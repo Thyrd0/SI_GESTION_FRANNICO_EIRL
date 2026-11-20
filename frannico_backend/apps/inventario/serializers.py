@@ -143,3 +143,22 @@ class StockProductoItemSerializer(serializers.Serializer):
 class StockResumenSerializer(serializers.Serializer):
     totales_globales = serializers.DictField()
     productos = StockProductoItemSerializer(many=True)
+
+
+class CargaInicialItemSerializer(serializers.Serializer):
+    producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all())
+    llenos = serializers.IntegerField(min_value=0, required=False, default=0)
+    vacios = serializers.IntegerField(min_value=0, required=False, default=0)
+
+
+class CargaInicialPrestamoSerializer(serializers.Serializer):
+    cliente = serializers.PrimaryKeyRelatedField(queryset=Cliente.objects.all())
+    producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all())
+    cantidad = serializers.IntegerField(min_value=1)
+    fecha_prestamo = serializers.DateField(required=False)
+    fecha_compromiso_devolucion = serializers.DateField(required=False, allow_null=True)
+
+
+class CargaInicialSerializer(serializers.Serializer):
+    items = CargaInicialItemSerializer(many=True)
+    prestamos = CargaInicialPrestamoSerializer(many=True, required=False, default=[])

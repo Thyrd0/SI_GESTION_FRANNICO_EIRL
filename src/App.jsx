@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { ProtectedRoute } from './components/ProtectedRoute'
 import { Toast } from './components/Toast'
+import { CargaInicial } from './pages/CargaInicial'
+import { Clientes } from './pages/Clientes'
 import { FiseInbox } from './pages/FiseInbox'
-import { InventoryPanel } from './pages/InventoryPanel'
-import { RegisterLoan } from './pages/RegisterLoan'
+import { Login } from './pages/Login'
+import { Productos } from './pages/Productos'
 import { RouteToday } from './pages/RouteToday'
 import { PanelInventario, GestionPrestamos, RegistrarPrestamo } from './pages/Inventario'
 import {
@@ -17,26 +21,49 @@ import {
 import { dueInfo, isoDate, shortDate, startOfToday } from './lib/dates'
 import { money } from './lib/format'
 
+const VIEW_BY_PATH = {
+  '/ruta': 'ruta',
+  '/prestamos': 'prestamo',
+  '/inventario': 'inventario',
+  '/prestamos/gestion': 'gestion-prestamos',
+  '/fise': 'fise',
+  '/clientes': 'clientes',
+  '/productos': 'productos',
+  '/carga-inicial': 'carga-inicial',
+}
+
 const PAGE_TITLES = {
   ruta: 'Mi ruta de hoy',
   prestamo: 'Registrar préstamo',
   inventario: 'Panel de inventario',
   'gestion-prestamos': 'Gestión de préstamos',
   fise: 'Bandeja de vales FISE',
+  clientes: 'Clientes',
+  productos: 'Maestro de productos',
+  'carga-inicial': 'Carga inicial',
+}
+
+function AppLayout() {
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  )
 }
 
 export default function App() {
-  const [view, setView] = useState('ruta')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const view = VIEW_BY_PATH[location.pathname] ?? 'ruta'
+
   const [products, setProducts] = useState(PRODUCTS)
   const [orders, setOrders] = useState(initialOrders)
   const [inventory, setInventory] = useState(initialInventory)
   const [loans, setLoans] = useState(initialLoans)
   const [vales, setVales] = useState(initialFise)
   const [movements, setMovements] = useState(initialMovements)
-  const [loanDraft, setLoanDraft] = useState(null)
   const [toast, setToast] = useState(null)
 
-  const toastTimer = useRef(null)
   const nextVale = useRef(2482)
   const nextLoan = useRef(1046)
 
@@ -45,27 +72,12 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }, [view])
 
-  useEffect(
-    () => () => {
-      if (toastTimer.current) window.clearTimeout(toastTimer.current)
-    },
-    [],
-  )
-
   function showToast(message, tone = 'success') {
-    if (toastTimer.current) window.clearTimeout(toastTimer.current)
     setToast({ id: Date.now(), message, tone })
-    toastTimer.current = window.setTimeout(() => setToast(null), 5000)
   }
 
   function closeToast() {
-    if (toastTimer.current) window.clearTimeout(toastTimer.current)
     setToast(null)
-  }
-
-  function navigate(nextView) {
-    setLoanDraft(null)
-    setView(nextView)
   }
 
   function updateStock(productoId, changes) {
@@ -116,26 +128,12 @@ export default function App() {
     showToast(`Venta de ${order.cliente} guardada.${balanceText}${fiseText}`)
 
     if (options.goToLoan) {
-      setLoanDraft({
-        clienteId: order.clienteId,
-        productoId: order.productoId,
-        cantidad: order.cantidad,
-        entregaId: order.id,
-        fromDelivery: true,
-      })
-      setView('prestamo')
+      navigate('/prestamos')
     }
   }
 
-  function handleStartLoan(order) {
-    setLoanDraft({
-      clienteId: order.clienteId,
-      productoId: order.productoId,
-      cantidad: order.cantidad,
-      entregaId: order.id,
-      fromDelivery: true,
-    })
-    setView('prestamo')
+  function handleStartLoan() {
+    navigate('/prestamos')
   }
 
   function handleFailDelivery(orderId, reason) {
@@ -217,7 +215,7 @@ export default function App() {
     )
   }
 
-  function handleUpdatePrice(productId, newPrice, effectiveDate) {
+  function handleUpdatePrice(productId, newPrice) {
     setProducts((current) =>
       current.map((item) => (item.id === productId ? { ...item, precio: newPrice } : item)),
     )
@@ -236,57 +234,101 @@ export default function App() {
     showToast(`Vale ${vale.numero} conciliado. El pago quedó confirmado.`)
   }
 
-  let page = null
-  if (view === 'ruta') {
-    page = (
-      <RouteToday
-        orders={orders}
-        onSaveDelivery={handleSaveDelivery}
-        onFailDelivery={handleFailDelivery}
-        onReopen={handleReopen}
-        onStartLoan={handleStartLoan}
-      />
-    )
-  } else if (view === 'prestamo') {
-    page = (
-      <div className="space-y-6">
-        <RegistrarPrestamo
-          products={products}
-          onSaveLoan={(payload) => {
-            handleSaveLoan(payload)
-            setView('gestion-prestamos')
-          }}
-        />
-      </div>
-    )
-  } else if (view === 'inventario') {
-    page = (
-      <PanelInventario
-        inventory={inventory}
-        products={products}
-        movements={movements}
-        onRegisterMovement={handleRegisterMovement}
-        onUpdatePrice={handleUpdatePrice}
-      />
-    )
-  } else if (view === 'gestion-prestamos') {
-    page = (
-      <GestionPrestamos
-        loans={loans}
-        inventory={inventory}
-        products={products}
-        onReturnLoan={handleReturnLoan}
-      />
-    )
-  } else {
-    page = <FiseInbox vales={vales} onConciliate={handleConciliate} />
-  }
-
   return (
     <>
-      <AppShell currentView={view} onNavigate={navigate}>
-        {page}
-      </AppShell>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+          <Route path="/" element={<Navigate to="/ruta" replace />} />
+          <Route
+            path="/ruta"
+            element={
+              <RouteToday
+                orders={orders}
+                onSaveDelivery={handleSaveDelivery}
+                onFailDelivery={handleFailDelivery}
+                onReopen={handleReopen}
+                onStartLoan={handleStartLoan}
+              />
+            }
+          />
+          <Route
+            path="/prestamos"
+            element={
+              <ProtectedRoute roles={['ADMIN', 'REPARTIDOR']}>
+                <RegistrarPrestamo
+                  products={products}
+                  onSaveLoan={(payload) => {
+                    handleSaveLoan(payload)
+                    navigate('/prestamos/gestion')
+                  }}
+                  onCancel={() => navigate('/ruta')}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/inventario"
+            element={
+              <ProtectedRoute roles={['ADMIN', 'ALMACEN']}>
+                <PanelInventario
+                  inventory={inventory}
+                  products={products}
+                  movements={movements}
+                  onRegisterMovement={handleRegisterMovement}
+                  onUpdatePrice={handleUpdatePrice}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/prestamos/gestion"
+            element={
+              <ProtectedRoute roles={['ADMIN', 'REPARTIDOR']}>
+                <GestionPrestamos
+                  loans={loans}
+                  inventory={inventory}
+                  products={products}
+                  onReturnLoan={handleReturnLoan}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/fise"
+            element={
+              <ProtectedRoute roles={['ADMIN']}>
+                <FiseInbox vales={vales} onConciliate={handleConciliate} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/clientes"
+            element={
+              <ProtectedRoute roles={['ADMIN', 'ALMACEN']}>
+                <Clientes />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/productos"
+            element={
+              <ProtectedRoute roles={['ADMIN', 'ALMACEN']}>
+                <Productos />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/carga-inicial"
+            element={
+              <ProtectedRoute roles={['ADMIN']}>
+                <CargaInicial />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/ruta" replace />} />
+        </Route>
+      </Routes>
       <Toast toast={toast} onClose={closeToast} />
     </>
   )
