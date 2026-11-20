@@ -5,6 +5,7 @@ from .models import MovimientoInventario, Prestamo
 from apps.productos.models import Producto
 from apps.clientes.models import Cliente
 from apps.productos.serializers import ProductoSerializer
+from apps.usuarios.models import User
 
 class MovimientoInventarioSerializer(serializers.ModelSerializer):
     """
@@ -109,6 +110,14 @@ class PrestamoSerializer(serializers.ModelSerializer):
         if not obj.repartidor:
             return 'No asignado'
         return f"{obj.repartidor.first_name} {obj.repartidor.last_name}".strip() or obj.repartidor.username
+
+    def validate_repartidor(self, value):
+        # Evita que almacén/chofer figuren como repartidor de un préstamo (§11.3).
+        if value and value.rol != User.Rol.REPARTIDOR:
+            raise serializers.ValidationError(
+                'El responsable del préstamo debe ser un usuario con rol REPARTIDOR.'
+            )
+        return value
 
     def validate_cantidad(self, value):
         if value <= 0:

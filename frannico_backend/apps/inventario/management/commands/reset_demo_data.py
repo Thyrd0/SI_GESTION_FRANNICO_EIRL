@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from apps.clientes.models import Cliente
+from apps.inventario.carga_inicial import filtro_carga_inicial
 from apps.inventario.models import MovimientoInventario, Prestamo
 from apps.productos.models import PrecioHistorico, Producto
 from apps.usuarios.models import User
@@ -28,11 +29,12 @@ DEMO_PRODUCTOS = (
     ('Masgas', 'pg', '45 kg'),
 )
 
-# Motivos usados por el seed y por los modelos al crear préstamos/devoluciones.
-MOTIVOS_DEMO = (
-    'Carga de stock inicial',
-    'Préstamo #',
-    'Devolución de préstamo #',
+# Motivos de los movimientos generados automáticamente por los préstamos.
+# La carga inicial se identifica con el mismo filtro único que usa la API.
+FILTRO_MOVIMIENTOS_DEMO = (
+    Q(motivo__startswith='Préstamo #')
+    | Q(motivo__startswith='Devolución de préstamo #')
+    | filtro_carga_inicial()
 )
 
 
@@ -63,8 +65,7 @@ class Command(BaseCommand):
         prestamos = Prestamo.objects.filter(Q(cliente__in=clientes) | Q(producto__in=productos))
         movimientos = MovimientoInventario.objects.filter(
             producto__in=productos,
-            motivo__startswith=MOTIVOS_DEMO,
-        )
+        ).filter(FILTRO_MOVIMIENTOS_DEMO)
         historicos = PrecioHistorico.objects.filter(producto__in=productos)
 
         # Movimientos reales sobre productos demo impedirían el borrado por PROTECT.

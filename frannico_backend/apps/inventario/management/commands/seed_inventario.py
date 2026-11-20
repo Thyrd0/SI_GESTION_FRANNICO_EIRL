@@ -5,6 +5,7 @@ from decimal import Decimal
 from apps.usuarios.models import User
 from apps.clientes.models import Cliente
 from apps.productos.models import Producto, PrecioHistorico
+from apps.inventario.carga_inicial import MOTIVO_CARGA_INICIAL
 from apps.inventario.models import MovimientoInventario, Prestamo
 
 class Command(BaseCommand):
@@ -126,7 +127,7 @@ class Command(BaseCommand):
                         estado_balon=MovimientoInventario.EstadoBalon.LLENO,
                         cantidad=llenos,
                         usuario=almacenero,
-                        motivo='Carga de stock inicial de balones llenos (RN-09)'
+                        motivo=f'{MOTIVO_CARGA_INICIAL} - llenos'
                     )
                     # Ingreso inicial de vacíos
                     MovimientoInventario.objects.create(
@@ -135,7 +136,7 @@ class Command(BaseCommand):
                         estado_balon=MovimientoInventario.EstadoBalon.VACIO,
                         cantidad=vacios,
                         usuario=almacenero,
-                        motivo='Carga de stock inicial de envases vacíos (RN-09)'
+                        motivo=f'{MOTIVO_CARGA_INICIAL} - vacíos'
                     )
 
         # 5. Préstamos activos (al guardarse se crea automáticamente el Movimiento de descuento de llenos)

@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta
 
-from rest_framework import viewsets, status
+from rest_framework import mixins, viewsets, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
 from django.utils import timezone
+from .carga_inicial import MOTIVO_CARGA_INICIAL, carga_inicial_registrada
 from .models import MovimientoInventario, Prestamo
 from .serializers import (
     MovimientoInventarioSerializer,
@@ -14,16 +16,30 @@ from .serializers import (
     CargaInicialSerializer,
 )
 from apps.productos.models import Producto
-from apps.usuarios.permissions import IsAdmin
+from apps.usuarios.models import User
+from apps.usuarios.permissions import (
+    IsAdmin,
+    IsAdminOrAlmacenOrChofer,
+    IsAdminOrRepartidor,
+    PuedeDevolverPrestamo,
+)
 
-class MovimientoInventarioViewSet(viewsets.ModelViewSet):
+
+class MovimientoInventarioViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """
-    ViewSet CRUD para Movimientos de Inventario.
-    
-    Asegura la atomicidad de las operaciones mediante transaction.atomic().
+    Movimientos de inventario de solo crear/leer.
+
+    No se permite PUT/PATCH/DELETE: el stock se corrige con un nuevo movimiento
+    de AJUSTE con motivo, nunca editando el historial (§16 del contexto).
     """
     queryset = MovimientoInventario.objects.select_related('producto', 'usuario').all().order_by('-fecha_hora')
     serializer_class = MovimientoInventarioSerializer
+
+    def get_permissions(self):
+        # RN-11: almacén y chofer registran entradas/salidas; el dueño también.
+        if self.action == 'create':
+            return [IsAdminOrAlmacenOrChofer()]
+        return super().get_permissions()
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -45,22 +61,28 @@ class MovimientoInventarioViewSet(viewsets.ModelViewSet):
             serializer.save(usuario=usuario)
 
 
-class PrestamoViewSet(viewsets.ModelViewSet):
+class PrestamoViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """
-    ViewSet para la gestión de préstamos de balones a clientes.
-    
-    Reglas de Negocio:
-    - Al registrar un nuevo préstamo: genera automáticamente un MovimientoInventario tipo PRESTAMO
-      que descuenta el balón lleno, y asigna fecha compromiso +7 días si no se especificó.
-    - Acción devolver: POST /api/inventario/prestamos/{id}/devolver/
-      Genera automáticamente un MovimientoInventario tipo DEVOLUCION (que suma al stock de vacíos)
-      y cambia el estado a DEVUELTO.
+    Préstamos de solo crear/leer (+ acción ``devolver``).
+
+    No se permite PUT/PATCH/DELETE: un préstamo se cierra con ``devolver`` para
+    conservar el historial y generar el movimiento de vacíos correspondiente.
     """
     queryset = Prestamo.objects.select_related('cliente', 'producto', 'repartidor').all().order_by('-fecha_prestamo')
     serializer_class = PrestamoSerializer
 
+    def get_permissions(self):
+        if self.action == 'create':
+            return [IsAdminOrRepartidor()]
+        if self.action == 'devolver':
+            return [PuedeDevolverPrestamo()]
+        return super().get_permissions()
+
     def get_queryset(self):
         qs = super().get_queryset()
+        # RF-SEG-02: el repartidor solo consulta los préstamos que le corresponden.
+        if getattr(self.request.user, 'rol', None) == User.Rol.REPARTIDOR:
+            qs = qs.filter(repartidor=self.request.user)
         estado = self.request.query_params.get('estado')
         cliente_id = self.request.query_params.get('cliente')
         producto_id = self.request.query_params.get('producto')
@@ -81,7 +103,16 @@ class PrestamoViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        repartidor = self.request.user if self.request.user.is_authenticated else None
+        # El repartidor es siempre el propio usuario al registrar desde el celular.
+        # El dueño puede designar al repartidor responsable (validado en el serializer).
+        if self.request.user.rol == User.Rol.REPARTIDOR:
+            repartidor = self.request.user
+        else:
+            repartidor = serializer.validated_data.get('repartidor')
+            if repartidor is None:
+                raise ValidationError(
+                    {'repartidor': 'Debe indicar el repartidor responsable del préstamo.'}
+                )
         # La creación ya incluye transaction.atomic() y el movimiento de descuento en Prestamo.save()
         serializer.save(repartidor=repartidor)
 
@@ -177,28 +208,47 @@ class StockAPIView(APIView):
 
 class CargaInicialAPIView(APIView):
     """
-    POST /api/inventario/carga-inicial/
-    RN-09 / RF-INV-11: siembra el stock de apertura y los préstamos vigentes.
+    GET  /api/inventario/carga-inicial/ → estado de la marca única (RN-09).
+    POST /api/inventario/carga-inicial/ → siembra el stock de apertura y los
+    préstamos vigentes, una sola vez.
 
     Las deudas abiertas se incorporarán cuando el módulo de Ventas exista.
     """
 
     permission_classes = (IsAdmin,)
-    MOTIVO = 'Carga inicial RN-09'
+
+    def get(self, request, *args, **kwargs):
+        registrada = carga_inicial_registrada()
+        return Response(
+            {
+                'registrada': registrada,
+                'mensaje': (
+                    'La carga inicial ya fue registrada; no se puede repetir.'
+                    if registrada
+                    else 'La carga inicial aún no ha sido registrada.'
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
 
     def post(self, request, *args, **kwargs):
-        if MovimientoInventario.objects.filter(motivo=self.MOTIVO).exists():
-            return Response(
-                {'error': 'La carga inicial ya fue registrada. No se puede repetir para evitar duplicar stock.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         serializer = CargaInicialSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         datos = serializer.validated_data
         usuario = request.user if request.user.is_authenticated else None
 
+        # El guard vive dentro de la transacción: dos envíos simultáneos no
+        # deben duplicar el stock de apertura.
         with transaction.atomic():
+            if carga_inicial_registrada():
+                return Response(
+                    {
+                        'error': 'La carga inicial ya fue registrada. No se puede repetir para evitar duplicar stock.',
+                        'registrada': True,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             for item in datos['items']:
                 producto = item['producto']
                 if item['llenos']:
@@ -208,7 +258,7 @@ class CargaInicialAPIView(APIView):
                         estado_balon=MovimientoInventario.EstadoBalon.LLENO,
                         cantidad=item['llenos'],
                         usuario=usuario,
-                        motivo=self.MOTIVO,
+                        motivo=f'{MOTIVO_CARGA_INICIAL} - llenos',
                     )
                 if item['vacios']:
                     MovimientoInventario.objects.create(
@@ -217,7 +267,7 @@ class CargaInicialAPIView(APIView):
                         estado_balon=MovimientoInventario.EstadoBalon.VACIO,
                         cantidad=item['vacios'],
                         usuario=usuario,
-                        motivo=self.MOTIVO,
+                        motivo=f'{MOTIVO_CARGA_INICIAL} - vacíos',
                     )
 
             prestamos_a_crear = []

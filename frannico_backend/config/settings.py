@@ -18,11 +18,24 @@ load_dotenv(BASE_DIR / '.env')
 # Agregamos la carpeta apps al path para permitir imports limpios
 sys.path.insert(0, os.path.join(BASE_DIR, 'apps'))
 
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-frannico-glp-secret-key-development-2026')
+# Configuración sensible fuera del repositorio (frannico_backend/.env).
+# En desarrollo se genera una clave efímera si no hay .env; en producción la
+# ausencia de DJANGO_SECRET_KEY detiene el arranque en vez de usar una clave fija.
+DEBUG = os.environ.get('DEBUG', 'false').strip().lower() in ('true', '1', 'yes', 'on')
 
-DEBUG = True
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+if not SECRET_KEY and DEBUG:
+    from django.core.management.utils import get_random_secret_key
 
-ALLOWED_HOSTS = ['*']
+    SECRET_KEY = get_random_secret_key()
+if not SECRET_KEY:
+    raise RuntimeError('Falta DJANGO_SECRET_KEY en .env (obligatorio cuando DEBUG=false).')
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+    if host.strip()
+]
 
 # Application definition
 INSTALLED_APPS = [

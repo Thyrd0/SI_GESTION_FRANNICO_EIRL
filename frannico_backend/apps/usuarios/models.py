@@ -6,13 +6,15 @@ class User(AbstractUser):
     Modelo de Usuario extendido para el Sistema FranNico GLP.
     Roles definidos en la sección 5 del modelo de datos:
     - ADMIN: Dueño / Administrador del negocio.
-    - REPARTIDOR: Chofer/repartidor que opera en ruta móvil.
+    - REPARTIDOR: Repartidor que opera en ruta móvil.
     - ALMACEN: Encargado de almacén / patio de balones.
+    - CHOFER: Chofer de camión; registra traslados hacia/desde planta (RN-11).
     """
     class Rol(models.TextChoices):
         ADMIN = 'ADMIN', 'Administrador'
         REPARTIDOR = 'REPARTIDOR', 'Repartidor'
         ALMACEN = 'ALMACEN', 'Encargado de Almacén'
+        CHOFER = 'CHOFER', 'Chofer de camión'
 
     rol = models.CharField(
         max_length=20,
