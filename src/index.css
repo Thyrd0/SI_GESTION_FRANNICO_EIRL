@@ -57,7 +57,7 @@
   }
 
   .btn-quiet {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[3px] px-3 text-sm font-semibold text-acero transition-colors hover:bg-neblina hover:text-tinta;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[3px] px-3 text-sm font-semibold text-acero transition-colors hover:bg-neblina hover:text-tinta disabled:cursor-not-allowed disabled:opacity-50;
   }
 }
 

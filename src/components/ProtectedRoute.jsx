@@ -1,11 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-
-const HOME_BY_ROLE = {
-  ADMIN: '/ruta',
-  REPARTIDOR: '/ruta',
-  ALMACEN: '/inventario',
-}
+import { HOME_BY_ROLE } from '../lib/roles'
 
 function LoadingSession() {
   return (

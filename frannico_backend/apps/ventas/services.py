@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.clientes.models import Cliente
 from apps.inventario.models import MovimientoInventario, Prestamo
-from apps.reparto.models import CierreCaja
+from apps.reparto.models import CierreCaja, Pedido
 
 from .models import DetalleVenta, Pago, Venta
 
@@ -23,7 +23,7 @@ def _es_repartidor(usuario):
 
 @transaction.atomic
 def registrar_entrega(
-    pedido,
+    pedido_id,
     usuario,
     *,
     vacio,
@@ -36,6 +36,10 @@ def registrar_entrega(
 ):
     """Convierte un pedido entregado en venta + pagos + movimientos (+ préstamo).
 
+    Idempotencia ante doble toque: la fila del pedido se bloquea dentro de la
+    transacción y el estado se valida después de bloquear. Un reintento con el
+    mismo ``client_uuid`` devuelve la venta ya creada sin volver a descontar stock.
+
     RN-17: si no recogió vacío, el préstamo se crea con ``venta_origen`` para
     que ``Prestamo.save()`` no vuelva a descontar los llenos ya vendidos.
     """
@@ -44,14 +48,29 @@ def registrar_entrega(
         if existente:
             return existente
 
-    if pedido.estado != 'PENDIENTE':
+    pedido = Pedido.objects.select_for_update().get(pk=pedido_id)
+
+    # Segunda comprobación: otra petición pudo crear la venta mientras esta
+    # esperaba el bloqueo del pedido.
+    if client_uuid:
+        existente = Venta.objects.filter(client_uuid=client_uuid).first()
+        if existente:
+            return existente
+
+    if pedido.estado != Pedido.Estado.PENDIENTE:
         raise ValueError('El pedido ya fue resuelto; no se puede registrar otra entrega.')
     detalles = list(pedido.detalles.select_related('producto'))
     if not detalles:
         raise ValueError('El pedido no tiene productos.')
 
+    efectivo = Decimal(efectivo)
+    yape = Decimal(yape)
+    vales = int(vales)
+    if efectivo < ZERO or yape < ZERO or vales < 0:
+        raise ValueError('Efectivo, Yape y vales no pueden ser negativos.')
+
     total = sum((d.cantidad * d.precio_unitario for d in detalles), ZERO)
-    cobrado = Decimal(efectivo) + Decimal(yape) + int(vales) * FISE_VALOR
+    cobrado = efectivo + yape + vales * FISE_VALOR
     if cobrado > total:
         raise ValueError(f'El cobro ({cobrado}) supera el total del pedido ({total}).')
 
@@ -67,17 +86,24 @@ def registrar_entrega(
     responsable = pedido.repartidor if pedido.repartidor_id else (usuario if _es_repartidor(usuario) else None)
     SALDO = total - cobrado
     hoy = timezone.now().date()
-    venta = Venta.objects.create(
-        cliente=cliente,
-        repartidor=responsable,
-        pedido=pedido,
-        total=total,
-        saldo_pendiente=SALDO,
-        estado=Venta.Estado.PAGADA if SALDO == 0 else (Venta.Estado.PARCIAL if cobrado > 0 else Venta.Estado.FIADA),
-        fecha_compromiso_pago=hoy + timedelta(days=7) if SALDO > 0 else None,
-        observaciones=observacion or None,
-        client_uuid=client_uuid or f'entrega-pedido-{pedido.id}-{uuid.uuid4()}',
+    uuid_venta = client_uuid or f'entrega-pedido-{pedido.id}-{uuid.uuid4()}'
+    venta, creada = Venta.objects.get_or_create(
+        client_uuid=uuid_venta,
+        defaults={
+            'cliente': cliente,
+            'repartidor': responsable,
+            'pedido': pedido,
+            'total': total,
+            'saldo_pendiente': SALDO,
+            'estado': Venta.Estado.PAGADA if SALDO == 0 else (Venta.Estado.PARCIAL if cobrado > 0 else Venta.Estado.FIADA),
+            'fecha_compromiso_pago': hoy + timedelta(days=7) if SALDO > 0 else None,
+            'observaciones': observacion or None,
+        },
     )
+    # get_or_create ya maneja la colisión del índice único: si otra petición
+    # ganó la carrera, devolvemos su venta sin duplicar detalles ni movimientos.
+    if not creada:
+        return venta
 
     for detalle in detalles:
         DetalleVenta.objects.create(
@@ -88,17 +114,17 @@ def registrar_entrega(
             vacios_recibidos=detalle.cantidad if vacio else 0,
         )
 
-    if Decimal(efectivo) > 0:
-        Pago.objects.create(venta=venta, monto=Decimal(efectivo), metodo=Pago.Metodo.EFECTIVO, registrado_por=usuario)
-    if Decimal(yape) > 0:
+    if efectivo > 0:
+        Pago.objects.create(venta=venta, monto=efectivo, metodo=Pago.Metodo.EFECTIVO, registrado_por=usuario)
+    if yape > 0:
         Pago.objects.create(
             venta=venta,
-            monto=Decimal(yape),
+            monto=yape,
             metodo=Pago.Metodo.YAPE,
             numero_operacion=numero_operacion or None,
             registrado_por=usuario,
         )
-    for _ in range(int(vales)):
+    for _ in range(vales):
         Pago.objects.create(venta=venta, monto=FISE_VALOR, metodo=Pago.Metodo.FISE, registrado_por=usuario)
 
     venta.recalcular()
@@ -148,6 +174,10 @@ def generar_cierre(repartidor, fecha, efectivo_entregado=None, observacion=''):
     """RN-20: resume las ventas del día; el dueño concilia después."""
     from apps.ventas.models import Venta as VentaModel
 
+    entregado = Decimal(efectivo_entregado) if efectivo_entregado is not None else None
+    if entregado is not None and entregado < ZERO:
+        raise ValueError('El efectivo entregado no puede ser negativo.')
+
     ventas = VentaModel.objects.filter(repartidor=repartidor, fecha_hora__date=fecha).exclude(
         estado=VentaModel.Estado.ANULADA
     )
@@ -165,7 +195,8 @@ def generar_cierre(repartidor, fecha, efectivo_entregado=None, observacion=''):
     )
     total_fiado = sum((v.saldo_pendiente for v in ventas), ZERO)
     total_ventas = sum((v.total for v in ventas), ZERO)
-    entregado = Decimal(efectivo_entregado) if efectivo_entregado is not None else total_efectivo
+    if entregado is None:
+        entregado = total_efectivo
 
     cierre, _ = CierreCaja.objects.update_or_create(
         repartidor=repartidor,

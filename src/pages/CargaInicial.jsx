@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Trash2, Warehouse } from 'lucide-react'
 import { apiMessage } from '../api/client'
 import { listClients } from '../api/clientes'
-import { fetchStock, sendInitialLoad } from '../api/inventario'
+import { fetchInitialLoadStatus, fetchStock, sendInitialLoad } from '../api/inventario'
 import { listProducts } from '../api/productos'
 import { addDays, isoDate, startOfToday } from '../lib/dates'
 
@@ -16,12 +16,22 @@ function emptyLoan(productId = '') {
   }
 }
 
+function emptyDebt() {
+  return {
+    cliente: '',
+    monto: '',
+    fecha_compromiso_pago: isoDate(addDays(startOfToday(), 7)),
+    observacion: '',
+  }
+}
+
 export function CargaInicial() {
   const [products, setProducts] = useState([])
   const [clients, setClients] = useState([])
   const [stock, setStock] = useState(null)
   const [counts, setCounts] = useState({})
   const [loans, setLoans] = useState([])
+  const [debts, setDebts] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [registered, setRegistered] = useState(false)
@@ -32,10 +42,11 @@ export function CargaInicial() {
     setLoading(true)
     setError('')
     try {
-      const [productsResponse, clientsResponse, stockResponse] = await Promise.all([
+      const [productsResponse, clientsResponse, stockResponse, statusResponse] = await Promise.all([
         listProducts(),
         listClients(),
         fetchStock(),
+        fetchInitialLoadStatus(),
       ])
       const productList = Array.isArray(productsResponse.data)
         ? productsResponse.data
@@ -46,6 +57,8 @@ export function CargaInicial() {
       setProducts(productList)
       setClients(clientList)
       setStock(stockResponse.data)
+      // El backend es la fuente de verdad de la marca única de carga inicial.
+      setRegistered(Boolean(statusResponse.data.registrada))
       setCounts((current) => {
         const next = { ...current }
         productList.forEach((product) => {
@@ -85,6 +98,12 @@ export function CargaInicial() {
     )
   }
 
+  function updateDebt(index, field, value) {
+    setDebts((current) =>
+      current.map((debt, debtIndex) => (debtIndex === index ? { ...debt, [field]: value } : debt)),
+    )
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
@@ -106,15 +125,24 @@ export function CargaInicial() {
         fecha_compromiso_devolucion: loan.fecha_compromiso_devolucion || null,
       }))
 
+    const deudas = debts
+      .filter((debt) => debt.cliente && Number(debt.monto) > 0)
+      .map((debt) => ({
+        cliente: Number(debt.cliente),
+        monto: Number(debt.monto),
+        fecha_compromiso_pago: debt.fecha_compromiso_pago || null,
+        observacion: debt.observacion.trim(),
+      }))
+
     try {
-      const { data } = await sendInitialLoad({ items, prestamos })
+      const { data } = await sendInitialLoad({ items, prestamos, deudas })
       setNotice(data.mensaje ?? 'Carga inicial registrada.')
       setRegistered(true)
       await load()
     } catch (requestError) {
       const message = apiMessage(requestError, 'No se pudo registrar la carga inicial.')
       setError(message)
-      if (message.includes('ya fue registrada')) {
+      if (requestError.response?.data?.registrada || message.includes('ya fue registrada')) {
         setRegistered(true)
         await load()
       }
@@ -327,6 +355,98 @@ export function CargaInicial() {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="overflow-hidden rounded-[3px] border border-linea bg-papel">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
+              <div>
+                <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-tinta">
+                  3. Deudas vigentes (opcional)
+                </h2>
+                <p className="mt-0.5 text-xs text-acero">
+                  Saldos que los clientes ya adeudaban. Se registran como ventas fiadas de saldo inicial, sin productos ni movimientos.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={registered || clients.length === 0}
+                onClick={() => setDebts((current) => [...current, emptyDebt()])}
+                className="btn-secondary text-sm"
+              >
+                <Plus className="h-4 w-4" /> Agregar deuda
+              </button>
+            </div>
+
+            {debts.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-acero">No hay deudas iniciales registradas.</p>
+            ) : (
+              <div className="divide-y divide-linea">
+                {debts.map((debt, index) => (
+                  <div key={index} className="grid gap-3 px-4 py-4 sm:grid-cols-2 lg:grid-cols-5 sm:px-5">
+                    <label className="block">
+                      <span className="field-label">Cliente</span>
+                      <select
+                        required
+                        disabled={registered}
+                        value={debt.cliente}
+                        onChange={(event) => updateDebt(index, 'cliente', event.target.value)}
+                        className="field-control h-11"
+                      >
+                        <option value="">Seleccionar…</option>
+                        {clients.map((client) => (
+                          <option key={client.id} value={client.id}>{client.nombre}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="field-label">Monto adeudado (S/)</span>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        disabled={registered}
+                        value={debt.monto}
+                        onChange={(event) => updateDebt(index, 'monto', event.target.value)}
+                        className="field-control h-11 text-right tabular-nums"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="field-label">Fecha compromiso de pago</span>
+                      <input
+                        type="date"
+                        disabled={registered}
+                        value={debt.fecha_compromiso_pago}
+                        onChange={(event) => updateDebt(index, 'fecha_compromiso_pago', event.target.value)}
+                        className="field-control h-11"
+                      />
+                    </label>
+                    <label className="block lg:col-span-2">
+                      <span className="field-label">Observación</span>
+                      <div className="flex items-end gap-2">
+                        <input
+                          type="text"
+                          disabled={registered}
+                          value={debt.observacion}
+                          onChange={(event) => updateDebt(index, 'observacion', event.target.value)}
+                          placeholder="Ej. saldo de entrega de julio"
+                          className="field-control h-11"
+                        />
+                        <button
+                          type="button"
+                          disabled={registered}
+                          onClick={() => setDebts((current) => current.filter((_, debtIndex) => debtIndex !== index))}
+                          className="grid h-11 w-11 shrink-0 place-items-center rounded-[3px] border border-linea text-acero hover:bg-neblina hover:text-flame disabled:opacity-50"
+                          aria-label={`Quitar deuda ${index + 1}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </label>
                   </div>
                 ))}
               </div>

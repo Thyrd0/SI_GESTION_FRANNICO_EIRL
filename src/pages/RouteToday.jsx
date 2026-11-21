@@ -18,9 +18,9 @@ import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { Tabs } from '../components/Tabs'
 import { DeliveryModal } from '../components/DeliveryModal'
-import { productById, DELIVERY_REASONS } from '../data/mock'
-import { longDate, startOfToday } from '../lib/dates'
-import { money } from '../lib/format'
+import { DELIVERY_REASONS, FISE_VALOR } from '../lib/constantes'
+import { longDate, shortDate, startOfToday } from '../lib/dates'
+import { initials, money } from '../lib/format'
 
 const PAYMENT_TONE = {
   Pagada: 'green',
@@ -128,7 +128,20 @@ function Stat({ label, value, tone = 'default' }) {
   )
 }
 
-export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, onStartLoan }) {
+export function RouteToday({
+  orders,
+  cierre,
+  loading,
+  submitting,
+  canConciliar,
+  puedeCrearCierre = false,
+  repartidorNombre = 'Luis Chávez',
+  onSaveDelivery,
+  onFailDelivery,
+  onReopen,
+  onCreateCierre,
+  onConciliarCierre,
+}) {
   const [filter, setFilter] = useState('pendiente')
   const [deliveryOrder, setDeliveryOrder] = useState(null)
   const [failingOrder, setFailingOrder] = useState(null)
@@ -151,9 +164,11 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
     { id: 'no-entregado', label: 'No entregadas', count: counts['no-entregado'] },
   ]
 
-  function handleSave(payload, options) {
-    onSaveDelivery(deliveryOrder.id, payload, options)
-    setDeliveryOrder(null)
+  async function handleSave(payload, options) {
+    const orderId = deliveryOrder.id
+    const data = await onSaveDelivery(orderId, payload, options)
+    // Si falla la petición, el modal sigue abierto con el mismo UUID para reintentar.
+    if (data) setDeliveryOrder(null)
   }
 
   return (
@@ -171,9 +186,9 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-acero">
               <span className="inline-flex items-center gap-1.5">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-tinta text-[10px] font-bold text-hueso">
-                  LC
+                  {initials(repartidorNombre)}
                 </span>
-                Luis Chávez
+                {repartidorNombre}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock3 className="h-3.5 w-3.5" />
@@ -238,7 +253,7 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
               <div className="px-2.5 py-3">
                 <dt className="text-[10px] leading-snug text-brass">FISE por conciliar</dt>
                 <dd className="mt-1 font-display text-lg font-bold tabular-nums text-brass">
-                  {money(summary.vales * 20)}
+                  {money(summary.vales * FISE_VALOR)}
                 </dd>
               </div>
               <div className="px-2.5 py-3">
@@ -256,6 +271,8 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
             label="Estado de los pedidos"
             className="mt-5 flex gap-1 overflow-x-auto border-b border-linea"
           />
+
+          {loading ? <p className="mt-4 text-sm text-acero">Cargando pedidos de hoy…</p> : null}
 
           <div
             id="ruta-panel"
@@ -277,7 +294,6 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
               </div>
             ) : (
               filtered.map((order) => {
-                const product = productById(order.productoId)
                 const pending = order.estado === 'pendiente'
                 return (
                   <article key={order.id} className="overflow-hidden rounded-[3px] border border-linea bg-papel">
@@ -320,7 +336,7 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
                               {money(order.total)}
                             </p>
                             <p className="mt-1.5 text-[11px] leading-tight text-acero">
-                              {order.cantidad} × {product?.nombre}
+                              {order.cantidad} × {order.productoNombre}
                             </p>
                           </div>
                         </div>
@@ -371,20 +387,10 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
                               </span>
                             ) : null}
                             {order.pago?.vacio === false ? (
-                              order.prestamoRegistrado ? (
-                                <span className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-pino">
-                                  <Check className="h-3.5 w-3.5" /> Préstamo registrado
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => onStartLoan(order)}
-                                  className="btn-quiet min-h-11 px-2 text-xs text-lpg hover:bg-lpg-soft"
-                                >
-                                  Registrar préstamo
-                                  <ChevronRight className="h-3.5 w-3.5" />
-                                </button>
-                              )
+                              <span className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-brass">
+                                <PackageX className="h-3.5 w-3.5" />
+                                {order.prestamoRegistrado ? 'Préstamo registrado' : 'Sin vacío'}
+                              </span>
                             ) : null}
                           </div>
                         ) : (
@@ -420,8 +426,8 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
                   <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-tinta">Cierre de caja</h2>
                   <p className="mt-0.5 text-xs text-acero">Se rinde al dueño al terminar la ruta.</p>
                 </div>
-                <Badge tone="blue" dot>
-                  En ruta
+                <Badge tone={cierre?.estado === 'CONCILIADO' ? 'green' : 'blue'} dot>
+                  {cierre?.estado === 'CONCILIADO' ? 'Conciliado' : 'En ruta'}
                 </Badge>
               </div>
 
@@ -443,7 +449,7 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
                     <Ticket className="h-4 w-4" /> Vales FISE
                   </dt>
                   <dd className="text-right text-sm font-semibold tabular-nums text-brass">
-                    {summary.vales} <span className="font-normal text-acero">vales, {money(summary.vales * 20)}</span>
+                    {summary.vales} <span className="font-normal text-acero">vales, {money(summary.vales * FISE_VALOR)}</span>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
@@ -476,8 +482,56 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
             <div className="mt-4 flex gap-2.5 border-l-2 border-brass bg-brass-soft/70 px-3.5 py-3 text-brass">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <p className="text-[11px] leading-relaxed">
-                Si no recoges el vacío, registra el préstamo aparte. La venta y el préstamo son operaciones distintas.
+                Si no recoges el vacío, el préstamo se registra automáticamente con la venta. No descuentes los llenos dos veces.
               </p>
+            </div>
+
+            <div className="mt-4 border-t border-linea pt-4">
+              {cierre ? (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-semibold text-tinta">
+                      Cierre del {shortDate(cierre.fecha)}
+                    </p>
+                    <Badge tone={cierre.estado === 'CONCILIADO' ? 'green' : 'amber'} dot>
+                      {cierre.estado === 'CONCILIADO' ? 'Conciliado' : 'Pendiente'}
+                    </Badge>
+                  </div>
+                  <dl className="mt-2 space-y-1 text-xs text-acero">
+                    <div className="flex justify-between">
+                      <dt>Efectivo entregado</dt>
+                      <dd className="font-semibold tabular-nums text-tinta">{money(cierre.efectivoEntregado)}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt>Diferencia</dt>
+                      <dd className="font-semibold tabular-nums text-tinta">{money(cierre.diferencia)}</dd>
+                    </div>
+                  </dl>
+                  {canConciliar && cierre.estado !== 'CONCILIADO' ? (
+                    <button
+                      type="button"
+                      onClick={() => onConciliarCierre(cierre.id)}
+                      disabled={submitting}
+                      className="btn-secondary mt-3 h-12 w-full text-sm"
+                    >
+                      Conciliar cierre
+                    </button>
+                  ) : null}
+                </>
+              ) : puedeCrearCierre ? (
+                <button
+                  type="button"
+                  onClick={onCreateCierre}
+                  disabled={submitting || orders.length === 0}
+                  className="btn-primary h-12 w-full text-sm"
+                >
+                  Registrar cierre de caja
+                </button>
+              ) : (
+                <p className="rounded-[3px] border border-linea bg-hueso px-3 py-3 text-xs leading-relaxed text-acero">
+                  El cierre lo registra el repartidor al terminar la ruta. El dueño solo lo concilia (RN-20).
+                </p>
+              )}
             </div>
           </div>
         </aside>
@@ -485,7 +539,7 @@ export function RouteToday({ orders, onSaveDelivery, onFailDelivery, onReopen, o
 
       {deliveryOrder ? (
         <DeliveryModal
-          order={{ ...deliveryOrder, productoNombre: productById(deliveryOrder.productoId)?.nombre }}
+          order={deliveryOrder}
           onClose={() => setDeliveryOrder(null)}
           onSave={handleSave}
         />

@@ -11,7 +11,7 @@ const TABS = [
   { id: 'todos', label: 'Todos' },
 ]
 
-export function FiseInbox({ vales, onConciliate }) {
+export function FiseInbox({ vales, onConciliate, submitting = false }) {
   const [tab, setTab] = useState('pendiente')
   const [query, setQuery] = useState('')
 
@@ -161,7 +161,8 @@ export function FiseInbox({ vales, onConciliate }) {
                           <button
                             type="button"
                             onClick={() => onConciliate(vale.id)}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-lpg/25 bg-lpg-soft px-3 text-xs font-semibold text-lpg-dark transition-colors hover:border-lpg/50 hover:bg-lpg/10"
+                            disabled={submitting}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border border-lpg/25 bg-lpg-soft px-3 text-xs font-semibold text-lpg-dark transition-colors hover:border-lpg/50 hover:bg-lpg/10 disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" />
                             Marcar como conciliado
@@ -199,7 +200,8 @@ export function FiseInbox({ vales, onConciliate }) {
                       <button
                         type="button"
                         onClick={() => onConciliate(vale.id)}
-                        className="btn-primary mt-3 h-11 w-full text-sm"
+                        disabled={submitting}
+                        className="btn-primary mt-3 h-11 w-full text-sm disabled:opacity-50"
                       >
                         <Check className="h-4 w-4" />
                         Marcar como conciliado

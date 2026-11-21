@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Boxes,
   CalendarDays,
+  ClipboardList,
   LogOut,
   MoreHorizontal,
   PackageCheck,
@@ -17,6 +18,7 @@ import { Brand } from './Brand'
 import { useAuth } from '../context/AuthContext'
 import { initials } from '../lib/format'
 import { longDate, startOfToday } from '../lib/dates'
+import { ROLES, ROLE_LABELS } from '../lib/roles'
 
 const NAV = [
   {
@@ -26,7 +28,16 @@ const NAV = [
     short: 'Ruta',
     icon: Route,
     group: 'Campo',
-    roles: ['ADMIN', 'REPARTIDOR'],
+    roles: [ROLES.ADMIN, ROLES.REPARTIDOR],
+  },
+  {
+    path: '/pedidos',
+    view: 'pedidos',
+    label: 'Pedidos y asignación',
+    short: 'Pedidos',
+    icon: ClipboardList,
+    group: 'Oficina',
+    roles: [ROLES.ADMIN, ROLES.SECRETARIADO],
   },
   {
     path: '/prestamos',
@@ -35,7 +46,7 @@ const NAV = [
     short: 'Préstamo',
     icon: ArrowLeftRight,
     group: 'Campo',
-    roles: ['ADMIN', 'REPARTIDOR'],
+    roles: [ROLES.ADMIN, ROLES.REPARTIDOR],
   },
   {
     path: '/inventario',
@@ -44,7 +55,7 @@ const NAV = [
     short: 'Almacén',
     icon: Warehouse,
     group: 'Oficina',
-    roles: ['ADMIN', 'ALMACEN'],
+    roles: [ROLES.ADMIN, ROLES.ALMACEN, ROLES.CHOFER],
   },
   {
     path: '/clientes',
@@ -53,7 +64,7 @@ const NAV = [
     short: 'Clientes',
     icon: Users,
     group: 'Oficina',
-    roles: ['ADMIN', 'ALMACEN'],
+    roles: [ROLES.ADMIN, ROLES.ALMACEN],
   },
   {
     path: '/productos',
@@ -62,7 +73,7 @@ const NAV = [
     short: 'Productos',
     icon: Tags,
     group: 'Oficina',
-    roles: ['ADMIN', 'ALMACEN'],
+    roles: [ROLES.ADMIN, ROLES.ALMACEN],
   },
   {
     path: '/prestamos/gestion',
@@ -71,7 +82,7 @@ const NAV = [
     short: 'Auditoría',
     icon: PackageCheck,
     group: 'Oficina',
-    roles: ['ADMIN', 'REPARTIDOR'],
+    roles: [ROLES.ADMIN, ROLES.REPARTIDOR],
   },
   {
     path: '/fise',
@@ -80,7 +91,7 @@ const NAV = [
     short: 'Vales',
     icon: Ticket,
     group: 'Oficina',
-    roles: ['ADMIN'],
+    roles: [ROLES.ADMIN],
   },
   {
     path: '/carga-inicial',
@@ -89,15 +100,9 @@ const NAV = [
     short: 'Carga',
     icon: Boxes,
     group: 'Oficina',
-    roles: ['ADMIN'],
+    roles: [ROLES.ADMIN],
   },
 ]
-
-const ROLE_LABELS = {
-  ADMIN: 'Administrador',
-  REPARTIDOR: 'Repartidor',
-  ALMACEN: 'Encargado de almacén',
-}
 
 function NavItem({ item, active, onSelect }) {
   const Icon = item.icon

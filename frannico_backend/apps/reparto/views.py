@@ -1,6 +1,3 @@
-from datetime import datetime
-from decimal import Decimal, InvalidOperation
-
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -17,16 +14,13 @@ from apps.usuarios.permissions import (
 from apps.ventas.services import generar_cierre, registrar_entrega
 
 from .models import CierreCaja, Pedido, Zona
-from .serializers import CierreCajaSerializer, PedidoSerializer, ZonaSerializer
-
-
-def _decimal(value, default=Decimal('0.00')):
-    if value in (None, ''):
-        return default
-    try:
-        return Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
-        raise ValueError('Los montos deben ser números válidos.')
+from .serializers import (
+    CierreCajaSerializer,
+    PedidoSerializer,
+    RegistrarCierreSerializer,
+    RegistrarEntregaSerializer,
+    ZonaSerializer,
+)
 
 
 class ZonaViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
@@ -81,19 +75,20 @@ class PedidoViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'], url_path='entregar')
     def entregar(self, request, pk=None):
         pedido = self.get_object()
-        if 'vacio' not in request.data:
-            return Response({'error': 'Indica si recogiste el vacío.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = RegistrarEntregaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
         try:
             venta = registrar_entrega(
-                pedido,
-                request.user,
-                vacio=bool(request.data.get('vacio')),
-                efectivo=_decimal(request.data.get('efectivo')),
-                yape=_decimal(request.data.get('yape')),
-                vales=int(request.data.get('vales') or 0),
-                numero_operacion=request.data.get('numero_operacion'),
-                observacion=request.data.get('observacion', ''),
-                client_uuid=request.data.get('client_uuid'),
+                pedido_id=pk,
+                usuario=request.user,
+                vacio=datos['vacio'],
+                efectivo=datos['efectivo'],
+                yape=datos['yape'],
+                vales=datos['vales'],
+                numero_operacion=datos.get('numero_operacion'),
+                observacion=datos.get('observacion', ''),
+                client_uuid=datos.get('client_uuid'),
             )
         except ValueError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -144,16 +139,16 @@ class CierreCajaViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     def create(self, request, *args, **kwargs):
         # RN-20: el cierre lo registra el repartidor al terminar la ruta.
         # El ADMIN solo concilia; no puede crear cierres en su lugar.
-        repartidor = request.user
+        serializer = RegistrarCierreSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
 
-        fecha = request.data.get('fecha')
         try:
-            fecha = datetime.strptime(fecha, '%Y-%m-%d').date() if fecha else timezone.localdate()
             cierre = generar_cierre(
-                repartidor,
-                fecha,
-                efectivo_entregado=_decimal(request.data.get('efectivo_entregado'), None),
-                observacion=request.data.get('observaciones', ''),
+                request.user,
+                datos.get('fecha') or timezone.localdate(),
+                efectivo_entregado=datos.get('efectivo_entregado'),
+                observacion=datos.get('observaciones', ''),
             )
         except ValueError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Calendar,
   Check,
@@ -15,35 +15,53 @@ import {
 } from 'lucide-react'
 import { Badge } from '../../components/Badge'
 import { CylinderGlyph } from '../../components/CylinderGlyph'
-import { CLIENTS, PRODUCTS } from '../../data/mock'
 import { addDays, isoDate, shortDate, startOfToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 
 export function RegistrarPrestamo({
   clients: propClients,
   products: propProducts,
+  repartidores = [],
+  currentRepartidor,
+  submitting = false,
   onSaveLoan,
   onCancel,
+  onCreateClient,
 }) {
-  const allClients = propClients || CLIENTS
-  const allProducts = propProducts || PRODUCTS
+  const allClients = propClients || []
+  const allProducts = (propProducts || []).filter((product) => product.activo !== false)
 
   // Form State
   const [searchClient, setSearchClient] = useState('')
-  const [selectedClient, setSelectedClient] = useState(allClients[0] || null)
-  const [selectedProductId, setSelectedProductId] = useState(allProducts[0]?.id || '')
+  const [selectedClient, setSelectedClient] = useState(null)
+  const [selectedProductId, setSelectedProductId] = useState('')
+  const [repartidorId, setRepartidorId] = useState(currentRepartidor?.id || '')
   const [cantidad, setCantidad] = useState(1)
   const [compromisoPreset, setCompromisoPreset] = useState('7d') // '7d' | '3d' | '15d' | 'manual'
   const [manualDate, setManualDate] = useState('')
-  const [observacion, setObservacion] = useState('')
 
   // Estado para crear cliente rápido desde campo
   const [showNewClientForm, setShowNewClientForm] = useState(false)
   const [newClientName, setNewClientName] = useState('')
   const [newClientDoc, setNewClientDoc] = useState('')
   const [newClientPhone, setNewClientPhone] = useState('')
+  const [newClientAddress, setNewClientAddress] = useState('')
 
   const today = startOfToday()
+
+  useEffect(() => {
+    if (!selectedClient && allClients.length > 0) setSelectedClient(allClients[0])
+  }, [allClients, selectedClient])
+
+  useEffect(() => {
+    if (!selectedProductId && allProducts.length > 0) setSelectedProductId(allProducts[0].id)
+  }, [allProducts, selectedProductId])
+
+  useEffect(() => {
+    if (!repartidorId && !currentRepartidor && repartidores.length > 0) {
+      setRepartidorId(repartidores[0].id)
+    }
+  }, [repartidorId, currentRepartidor, repartidores])
 
   // Calcular fecha de compromiso resultante
   const targetDate = useMemo(() => {
@@ -61,26 +79,48 @@ export function RegistrarPrestamo({
     const q = searchClient.trim().toLowerCase()
     if (!q) return allClients.slice(0, 5) // Top 5 más frecuentes
     return allClients
-      .filter((c) => c.nombre.toLowerCase().includes(q) || c.documento.includes(q))
+      .filter(
+        (c) =>
+          c.nombre.toLowerCase().includes(q) ||
+          (c.documento || '').toLowerCase().includes(q) ||
+          (c.direccion || '').toLowerCase().includes(q),
+      )
       .slice(0, 8)
   }, [allClients, searchClient])
 
-  // Crear cliente rápido en campo
-  function handleCreateQuickClient(e) {
+  // Crear cliente rápido en campo (RN-15 / respuesta Q3)
+  async function handleCreateQuickClient(e) {
     e.preventDefault()
-    if (!newClientName.trim()) return
-    const newClient = {
-      id: `c-quick-${Date.now()}`,
-      nombre: newClientName.trim(),
-      documento: newClientDoc.trim() || 'S/D',
-      telefono: newClientPhone.trim() || '',
-    }
-    setSelectedClient(newClient)
+    const nombre = newClientName.trim()
+    const documento = newClientDoc.trim()
+    const telefono = newClientPhone.trim()
+    const direccion = newClientAddress.trim()
+    if (!nombre) return
+    if (!documento && !telefono && !direccion) return
+
+    const data = await onCreateClient?.({
+      nombre,
+      tipo: documento || telefono ? 'IDENTIFICADO' : 'CASUAL',
+      documento: documento || null,
+      telefono: telefono || null,
+      direccion_referencia: direccion || null,
+    })
+    if (!data) return
+
+    setSelectedClient({
+      id: data.id,
+      nombre: data.nombre,
+      documento: data.documento || '',
+      telefono: data.telefono || '',
+      direccion: data.direccion_referencia || '',
+      tipo: data.tipo,
+    })
     setShowNewClientForm(false)
     setSearchClient('')
     setNewClientName('')
     setNewClientDoc('')
     setNewClientPhone('')
+    setNewClientAddress('')
   }
 
   // Guardar Préstamo
@@ -88,22 +128,14 @@ export function RegistrarPrestamo({
     e.preventDefault()
     if (!selectedClient || !selectedProduct || cantidad <= 0) return
 
-    const payload = {
+    onSaveLoan?.({
       clienteId: selectedClient.id,
       cliente: selectedClient.nombre,
       productoId: selectedProduct.id,
       cantidad: Number(cantidad),
-      fechaPrestamo: isoDate(today),
       compromiso: targetDate,
-      observacion: observacion.trim(),
-      repartidor: 'Luis Chávez', // Repartidor activo en sesión
-    }
-
-    if (onSaveLoan) {
-      onSaveLoan(payload)
-    } else {
-      alert(`✓ Préstamo guardado: ${cantidad}x ${selectedProduct.nombre} a ${selectedClient.nombre}. Vence: ${shortDate(targetDate)}`)
-    }
+      repartidor: currentRepartidor?.id || repartidorId || null,
+    })
   }
 
   return (
@@ -159,7 +191,9 @@ export function RegistrarPrestamo({
                 </div>
                 <div>
                   <p className="font-semibold text-tinta text-sm">{selectedClient.nombre}</p>
-                  <p className="text-xs text-acero">DNI/RUC: {selectedClient.documento}</p>
+                  <p className="text-xs text-acero">
+                    {selectedClient.documento ? `DNI/RUC: ${selectedClient.documento}` : selectedClient.direccion || 'Cliente casual'}
+                  </p>
                 </div>
               </div>
               <Check className="h-5 w-5 text-lpg shrink-0" />
@@ -201,6 +235,16 @@ export function RegistrarPrestamo({
                   className="field-control !h-11 text-sm"
                 />
               </div>
+              <input
+                type="text"
+                placeholder="Dirección / referencia (para cliente casual)"
+                value={newClientAddress}
+                onChange={(e) => setNewClientAddress(e.target.value)}
+                className="field-control !h-11 text-sm"
+              />
+              <p className="text-[11px] leading-snug text-acero">
+                Sin DNI ni teléfono, el cliente se identifica por su dirección (RN-15).
+              </p>
               <button
                 type="button"
                 onClick={handleCreateQuickClient}
@@ -240,7 +284,9 @@ export function RegistrarPrestamo({
                     >
                       <div>
                         <span className="font-semibold text-tinta text-xs block">{client.nombre}</span>
-                        <span className="text-[11px] text-acero">{client.documento}</span>
+                        <span className="text-[11px] text-acero">
+                          {client.documento || client.direccion || 'Cliente casual'}
+                        </span>
                       </div>
                       <span className="text-xs text-lpg font-medium">Elegir</span>
                     </button>
@@ -402,17 +448,27 @@ export function RegistrarPrestamo({
           </details>
         </div>
 
-        {/* Nota o referencia */}
-        <div>
-          <label className="field-label text-xs">Observación adicional (Opcional)</label>
-          <input
-            type="text"
-            value={observacion}
-            onChange={(e) => setObservacion(e.target.value)}
-            placeholder="Ej. Prometió dejar el vacío mañana por la tarde..."
-            className="field-control !h-11 text-xs"
-          />
-        </div>
+        {/* Repartidor responsable (el repartidor en sesión no puede cambiarlo) */}
+        {!currentRepartidor ? (
+          <div>
+            <label htmlFor="prestamo-repartidor" className="field-label text-xs">
+              Repartidor responsable
+            </label>
+            <select
+              id="prestamo-repartidor"
+              value={repartidorId}
+              onChange={(e) => setRepartidorId(e.target.value)}
+              className="field-control !h-11 text-xs"
+            >
+              {repartidores.length === 0 ? <option value="">Sin repartidores activos</option> : null}
+              {repartidores.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.nombre_completo || item.username}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         {/* ================================================================= */}
         {/* BOTÓN STICKY INFERIOR: GUARDAR PRÉSTAMO                           */}
@@ -421,7 +477,7 @@ export function RegistrarPrestamo({
           <div className="mx-auto max-w-lg">
             <button
               type="submit"
-              disabled={!selectedClient}
+              disabled={!selectedClient || submitting}
               className="w-full flex items-center justify-between px-5 h-14 rounded-[3px] bg-lpg hover:bg-lpg-dark text-white font-bold text-base transition-colors shadow active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none"
             >
               <div className="text-left">

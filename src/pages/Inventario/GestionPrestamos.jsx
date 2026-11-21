@@ -15,38 +15,37 @@ import {
 import { Badge } from '../../components/Badge'
 import { CylinderGlyph } from '../../components/CylinderGlyph'
 import { Modal } from '../../components/Modal'
-import { initialLoans, initialInventory, PRODUCTS, CLIENTS } from '../../data/mock'
-import { dueInfo, isoDate, shortDate, startOfToday } from '../../lib/dates'
+import { dueInfo, shortDate } from '../../lib/dates'
 import { number } from '../../lib/format'
 
 export function GestionPrestamos({
   loans: propLoans,
-  inventory: propInventory,
   products: propProducts,
+  submitting = false,
   onReturnLoan,
 }) {
-  const [loanList, setLoanList] = useState(propLoans || initialLoans)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ACTIVOS') // 'ACTIVOS' | 'VENCIDOS' | 'TODOS' | 'DEVUELTOS'
   const [brandFilter, setBrandFilter] = useState('todas')
 
   // Modal para confirmar devolución
   const [returningLoan, setReturningLoan] = useState(null)
+  const [productoDevuelto, setProductoDevuelto] = useState('')
 
-  const activeLoans = propLoans || loanList
-  const activeProducts = propProducts || PRODUCTS
+  const activeLoans = propLoans || []
+  const activeProducts = propProducts || []
 
   // Enriquecer préstamos con datos de cliente y producto y cálculo de atraso
   const enrichedLoans = useMemo(() => {
     return activeLoans.map((loan) => {
       const product = activeProducts.find((p) => p.id === loan.productoId)
-      const client = CLIENTS.find((c) => c.id === loan.clienteId) || {
+      const client = {
         nombre: loan.cliente,
-        documento: '---',
-        telefono: '---',
+        documento: loan.documento || '---',
+        telefono: loan.telefono || '---',
       }
       const due = dueInfo(loan.compromiso, loan.fechaPrestamo, 7)
-      const isOverdue = loan.estado === 'ACTIVO' && due.diff < 0
+      const isOverdue = loan.estado === 'ACTIVO' && (loan.estaVencido || due.diff < 0)
       const daysOverdue = isOverdue ? Math.abs(due.diff) : 0
 
       return {
@@ -83,9 +82,9 @@ export function GestionPrestamos({
       const matchSearch =
         !q ||
         loan.cliente?.toLowerCase().includes(q) ||
-        loan.client?.documento?.toLowerCase().includes(q) ||
-        loan.product?.nombre?.toLowerCase().includes(q) ||
-        loan.id?.toLowerCase().includes(q)
+        loan.documento?.toLowerCase().includes(q) ||
+        loan.productoNombre?.toLowerCase().includes(q) ||
+        String(loan.id).includes(q)
 
       // Filtro de estado
       let matchStatus = true
@@ -101,23 +100,13 @@ export function GestionPrestamos({
     })
   }, [enrichedLoans, search, statusFilter, brandFilter])
 
-  // Ejecución de la devolución
+  // Ejecución de la devolución (RN-16: se puede devolver otra marca del mismo tamaño)
   function handleConfirmReturn() {
     if (!returningLoan) return
-
-    if (onReturnLoan) {
-      onReturnLoan(returningLoan.id)
-    } else {
-      // Actualizar estado local
-      setLoanList((prev) =>
-        prev.map((item) =>
-          item.id === returningLoan.id
-            ? { ...item, estado: 'DEVUELTO', fechaDevolucion: isoDate(startOfToday()) }
-            : item
-        )
-      )
-    }
+    const destino = productoDevuelto ? Number(productoDevuelto) : returningLoan.productoId
+    onReturnLoan?.(returningLoan.id, destino !== returningLoan.productoId ? destino : null)
     setReturningLoan(null)
+    setProductoDevuelto('')
   }
 
   return (
@@ -342,7 +331,10 @@ export function GestionPrestamos({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setReturningLoan(loan)}
+                            onClick={() => {
+                              setReturningLoan(loan)
+                              setProductoDevuelto(loan.productoId)
+                            }}
                             className="inline-flex items-center gap-1.5 rounded-[3px] border border-pino/30 bg-pino-soft px-3 py-1.5 text-xs font-semibold text-pino hover:bg-pino hover:text-white transition-colors"
                           >
                             <PackageCheck className="h-3.5 w-3.5" />
@@ -386,12 +378,32 @@ export function GestionPrestamos({
               </div>
             </div>
 
+            <label className="block">
+              <span className="field-label text-xs">Balón vacío que devuelve (RN-16)</span>
+              <select
+                value={productoDevuelto}
+                onChange={(event) => setProductoDevuelto(event.target.value)}
+                className="field-control !h-11 text-xs"
+              >
+                {activeProducts
+                  .filter((product) => product.tamano === returningLoan.tamano)
+                  .map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.nombre} — {product.marca} ({product.tamano})
+                    </option>
+                  ))}
+              </select>
+              <span className="mt-1 block text-[11px] leading-snug text-acero">
+                Puede ser de otra marca siempre que sea del mismo tamaño ({returningLoan.tamano || 'sin tamaño registrado'}).
+              </span>
+            </label>
+
             <div className="rounded-[3px] bg-pino-soft/60 p-3 text-xs text-pino flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               <span>
                 <strong>Efecto en inventario:</strong> Se generará un movimiento de tipo{' '}
                 <code>DEVOLUCION</code> que sumará <strong>+{returningLoan.cantidad} balones vacíos</strong> al
-                stock disponible en patio para recarga en planta.
+                producto seleccionado.
               </span>
             </div>
 
@@ -406,7 +418,8 @@ export function GestionPrestamos({
               <button
                 type="button"
                 onClick={handleConfirmReturn}
-                className="btn-primary text-sm !bg-pino hover:!bg-pino/90"
+                disabled={submitting}
+                className="btn-primary text-sm !bg-pino hover:!bg-pino/90 disabled:opacity-50"
               >
                 Confirmar Devolución
               </button>

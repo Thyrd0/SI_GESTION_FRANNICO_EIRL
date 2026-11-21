@@ -56,6 +56,12 @@ api.interceptors.response.use(
   },
 )
 
+// DRF pagina con { count, results }; las pantallas trabajan con arreglos.
+export function rows(data) {
+  if (Array.isArray(data)) return data
+  return data?.results ?? []
+}
+
 export function apiMessage(error, fallback = 'No se pudo completar la operación.') {
   const data = error.response?.data
   if (!data) return fallback

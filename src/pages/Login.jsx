@@ -12,7 +12,8 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const destination = location.state?.from?.pathname ?? '/ruta'
+  // Si no viene de una ruta protegida, "/" deriva según el rol del usuario.
+  const destination = location.state?.from?.pathname ?? '/'
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -46,7 +47,7 @@ export function Login() {
               Iniciar sesión
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-acero">
-              Usa tu usuario de FranNico GLP. La sesión queda guardada en una cookie segura.
+               Bienvenido al sistema de gestión FranNico GLP. Usa tu usuario asignado para iniciar sesión.        
             </p>
           </div>
 
@@ -66,7 +67,7 @@ export function Login() {
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   className="field-control pl-9"
-                  placeholder="Ej. admin"
+                  placeholder="Tu usuario"
                 />
               </div>
             </div>
@@ -102,11 +103,6 @@ export function Login() {
             <button type="submit" disabled={submitting} className="btn-primary h-14 w-full">
               {submitting ? 'Ingresando…' : 'Ingresar'}
             </button>
-            <p className="mt-3 text-center text-[11px] leading-relaxed text-acero">
-              Datos de prueba: <span className="font-semibold">admin / admin123</span> ·{' '}
-              <span className="font-semibold">luis.chavez / repartidor123</span> ·{' '}
-              <span className="font-semibold">marco.ruiz / almacen123</span>
-            </p>
           </div>
         </form>
       </div>

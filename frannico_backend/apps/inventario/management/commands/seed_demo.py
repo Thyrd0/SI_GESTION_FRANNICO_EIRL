@@ -126,14 +126,14 @@ class Command(BaseCommand):
 
             if resolucion == 'entregado' and not pedido.venta_id:
                 registrar_entrega(
-                    pedido,
-                    repartidor,
+                    pedido_id=pedido.id,
+                    usuario=repartidor,
                     vacio=index != 3,  # el tercer pedido deja préstamo heredado (RN-17)
                     efectivo=pago.get('efectivo', Decimal('0.00')),
                     yape=pago.get('yape', Decimal('0.00')),
                     vales=pago.get('vales', 0),
                     observacion=f'Entrega de demostración {referencia}',
-                    client_uuid=f'demo-entrega-{referencia}',
+                    client_uuid=f'demo-entrega-{hoy.isoformat()}-{referencia}',
                 )
             elif resolucion == 'no-entregado' and pedido.estado == Pedido.Estado.PENDIENTE:
                 pedido.estado = Pedido.Estado.NO_ENTREGADO

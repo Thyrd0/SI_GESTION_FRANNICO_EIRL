@@ -17,8 +17,7 @@ import {
 import { Badge } from '../../components/Badge'
 import { CylinderGlyph } from '../../components/CylinderGlyph'
 import { Modal } from '../../components/Modal'
-import { PRODUCTS } from '../../data/mock'
-import { isoDate, longDate, shortDate, startOfToday, timeLabel } from '../../lib/dates'
+import { longDate, shortDate, startOfToday, timeLabel } from '../../lib/dates'
 import { money, number, parseMoney } from '../../lib/format'
 
 function StatCard({ label, value, hint, tone, glyphTone }) {
@@ -41,29 +40,11 @@ function StatCard({ label, value, hint, tone, glyphTone }) {
 export function PanelInventario({
   inventory: propInventory,
   products: propProducts,
-  movements: propMovements,
+  priceHistory: propPriceHistory,
   onRegisterMovement,
   onUpdatePrice,
+  canUpdatePrice = true,
 }) {
-  // Estado local con fallback a datos mock si no se pasan por props
-  const [productList, setProductList] = useState(propProducts || PRODUCTS)
-  const [inventoryList, setInventoryList] = useState(
-    propInventory || [
-      { productoId: 'solgas-mg-10', llenos: 42, vacios: 31, prestados: 8 },
-      { productoId: 'solgas-pg-45', llenos: 12, vacios: 9, prestados: 2 },
-      { productoId: 'solgas-sg-10', llenos: 18, vacios: 12, prestados: 3 },
-      { productoId: 'masgas-mg-10', llenos: 26, vacios: 19, prestados: 5 },
-      { productoId: 'masgas-sg-10', llenos: 14, vacios: 7, prestados: 3 },
-      { productoId: 'masgas-pg-45', llenos: 16, vacios: 6, prestados: 2 },
-    ]
-  )
-  const [priceHistory, setPriceHistory] = useState([
-    { id: 1, productoId: 'solgas-mg-10', precio: 52.0, fechaInicio: '2026-08-01', fechaFin: '2026-09-30' },
-    { id: 2, productoId: 'solgas-mg-10', precio: 55.0, fechaInicio: '2026-10-01', fechaFin: null },
-    { id: 3, productoId: 'masgas-mg-10', precio: 48.0, fechaInicio: '2026-08-15', fechaFin: '2026-09-30' },
-    { id: 4, productoId: 'masgas-mg-10', precio: 50.0, fechaInicio: '2026-10-01', fechaFin: null },
-  ])
-
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState('todas')
   const [typeFilter, setTypeFilter] = useState('todos')
@@ -73,9 +54,10 @@ export function PanelInventario({
   const [priceModalOpen, setPriceModalOpen] = useState(false)
   const [selectedProductForPrice, setSelectedProductForPrice] = useState(null)
 
-  // Sincronizar si cambian props externas
-  const activeInventory = propInventory || inventoryList
-  const activeProducts = propProducts || productList
+  // Los datos vienen siempre de la API a través de App.jsx.
+  const activeInventory = propInventory || []
+  const activeProducts = propProducts || []
+  const priceHistory = propPriceHistory || []
 
   // Tabla unificada calculando el stock dinámico por producto
   const rows = useMemo(() => {
@@ -123,58 +105,15 @@ export function PanelInventario({
     })
   }, [rows, search, brandFilter, typeFilter])
 
-  // Handler para guardar nuevo movimiento
+  // Handler para guardar nuevo movimiento (la API recalcula el stock).
   function handleSaveMovement(data) {
-    if (onRegisterMovement) {
-      onRegisterMovement(data)
-    } else {
-      // Manejo local en caso de vista aislada
-      setInventoryList((prev) =>
-        prev.map((item) => {
-          if (item.productoId !== data.productoId) return item
-          const updated = { ...item }
-          const delta = data.tipo === 'SALIDA' ? -data.cantidad : data.cantidad
-          if (data.estadoBalon === 'lleno') {
-            updated.llenos = Math.max(0, updated.llenos + delta)
-          } else {
-            updated.vacios = Math.max(0, updated.vacios + delta)
-          }
-          return updated
-        })
-      )
-    }
+    if (onRegisterMovement) onRegisterMovement(data)
     setMovementModalOpen(false)
   }
 
-  // Handler para actualizar precio e histórico
+  // Handler para actualizar precio e histórico (la API registra el histórico).
   function handleSavePrice(productId, newPrice, effectiveDate) {
-    const todayStr = effectiveDate || isoDate(startOfToday())
-    const numPrice = Number(newPrice)
-
-    if (onUpdatePrice) {
-      onUpdatePrice(productId, numPrice, todayStr)
-    } else {
-      // Actualizar maestro local
-      setProductList((prev) =>
-        prev.map((prod) => (prod.id === productId ? { ...prod, precio: numPrice } : prod))
-      )
-      // Cerrar histórico anterior y agregar nuevo
-      setPriceHistory((prev) => {
-        const updated = prev.map((item) =>
-          item.productoId === productId && !item.fechaFin ? { ...item, fechaFin: todayStr } : item
-        )
-        return [
-          ...updated,
-          {
-            id: Date.now(),
-            productoId: productId,
-            precio: numPrice,
-            fechaInicio: todayStr,
-            fechaFin: null,
-          },
-        ]
-      })
-    }
+    if (onUpdatePrice) onUpdatePrice(productId, Number(newPrice), effectiveDate || null)
     setPriceModalOpen(false)
   }
 
@@ -193,17 +132,19 @@ export function PanelInventario({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedProductForPrice(activeProducts[0])
-              setPriceModalOpen(true)
-            }}
-            className="btn-secondary text-sm"
-          >
-            <DollarSign className="h-4 w-4 text-brass" />
-            Actualizar Precios
-          </button>
+          {canUpdatePrice ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProductForPrice(activeProducts[0])
+                setPriceModalOpen(true)
+              }}
+              className="btn-secondary text-sm"
+            >
+              <DollarSign className="h-4 w-4 text-brass" />
+              Actualizar Precios
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -392,18 +333,22 @@ export function PanelInventario({
                         {number(total)}
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedProductForPrice(product)
-                            setPriceModalOpen(true)
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-lpg hover:text-lpg-dark hover:underline py-1 px-2 rounded-[2px]"
-                          title="Actualizar precio de este producto"
-                        >
-                          <DollarSign className="h-3.5 w-3.5" />
-                          Cambiar precio
-                        </button>
+                        {canUpdatePrice ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedProductForPrice(product)
+                              setPriceModalOpen(true)
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-lpg hover:text-lpg-dark hover:underline py-1 px-2 rounded-[2px]"
+                            title="Actualizar precio de este producto"
+                          >
+                            <DollarSign className="h-3.5 w-3.5" />
+                            Cambiar precio
+                          </button>
+                        ) : (
+                          <span className="text-xs text-acero">—</span>
+                        )}
                       </td>
                     </tr>
                   )

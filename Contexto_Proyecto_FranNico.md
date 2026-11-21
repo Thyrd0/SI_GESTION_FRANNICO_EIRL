@@ -51,10 +51,10 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 | F1 | Levantamiento y diagnóstico | 1–2 | ✅ hecha |
 | F2 | Requerimientos | 2–4 | ✅ v1.0 (con brechas, §11.6) |
 | F3 | Arquitectura y modelo de datos | 4–6 | ✅ v1.0 (ajustes 🔶 en §12) |
-| F4 | Interfaces / prototipos | 5–6 | 🟡 casi lista: 9 pantallas; faltan pantallas del dueño (dashboard, usuarios) y conectar las mock |
-| F5 | Productos + inventario | 6–8 | 🟡 backend hecho; frontend de inventario/préstamos aún con mock |
-| F6 | Ventas, pagos parciales, fiado, FISE | 8–10 | 🔴 **no iniciada** (modelos `Venta`/`DetalleVenta`/`Pago` no existen) |
-| F7 | Reparto (zonas diarias, ruta, cierre de caja) | 10–12 | 🔴 no iniciada (solo prototipo en memoria) |
+| F4 | Interfaces / prototipos | 5–6 | 🟡 10 pantallas conectadas a la API; faltan dashboard del dueño, administración de usuarios, estado de cuenta y reportes |
+| F5 | Productos + inventario | 6–8 | 🟢 backend y frontend conectados: stock, movimientos, préstamos y carga inicial |
+| F6 | Ventas, pagos parciales, fiado, FISE | 8–10 | 🟢 implementado en entrega: venta, pagos mixtos, saldo y conciliación FISE. Faltan pagos posteriores y estado de cuenta |
+| F7 | Reparto (zonas diarias, ruta, cierre de caja) | 10–12 | 🟢 pedidos, asignación, ruta, no entrega y cierre implementados; falta mostrar préstamos a recuperar en la ruta |
 | F8 | Reportes | 12–13 | 🔴 no iniciada |
 | F9 | Pruebas y validación | 13–15 | 🔴 sin tests automatizados |
 | F10 | Implementación, capacitación, informe final | 15–16 | 🔴 despliegue productivo pendiente: Nginx/Gunicorn, HTTPS y backups no configurados. PostgreSQL está activo en desarrollo local; esto no acredita una instancia productiva |
@@ -67,12 +67,12 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 |---|---|---|
 | Gerente / dueño | `ADMIN` | Ve todo; autoriza anulaciones y condonaciones; reportes; asigna reparto; concilia vales FISE; recibe el efectivo y cuadra caja |
 | Encargado de almacén | `ALMACEN` | Entradas/salidas de balones, ajustes, stock, maestros (clientes y productos) |
-| Chofer de camión | 🔶 sin rol (B-09 propone `CHOFER`) | Traslados hacia/desde planta (RN-11). Hoy no existe en `User.rol` |
+| Chofer de camión | `CHOFER` 🟢 | Traslados hacia/desde planta y entradas/salidas de balones (RN-11). |
 | Repartidor (5) | `REPARTIDOR` | Ve su ruta, registra entregas, préstamos y cobros desde el celular; solo ve lo suyo |
 | Secretariado | `SECRETARIADO`  | Registra los pedidos y puede ver su estado |
 | Cliente | **no es usuario** | Entidad: titular de deuda y de préstamo |
 
-Roles actuales en código: `ADMIN`, `REPARTIDOR` (default), `ALMACEN`. Usuarios semilla de **desarrollo** (no usar en producción): `admin`, `luis.chavez`, `marco.ruiz`.
+Roles actuales en código: `ADMIN`, `REPARTIDOR` (default), `ALMACEN`, `CHOFER`, `SECRETARIADO`. Usuarios semilla de **desarrollo** (no usar en producción): `admin`, `luis.chavez`, `marco.ruiz`, más `secretaria.demo` y `chofer.demo` creados por `seed_demo`.
 
 ---
 
@@ -259,12 +259,12 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
     ├── api/        (Axios client)      ├── clientes/    🟢 Cliente
     ├── context/    (AuthContext)       ├── productos/   🟢 Producto, PrecioHistorico
     ├── components/ (AppShell, Modal,   ├── inventario/  🟢 Movimiento, Prestamo, carga inicial
-    │   Tabs, Toast, Badge, Brand,      ├── ventas/      🔴 por crear (Venta, DetalleVenta, Pago)
-    │   CylinderGlyph, DeliveryModal,   ├── reparto/     🔴 por crear (Pedido, Zona, CierreCaja)
+    │   Tabs, Toast, Badge, Brand,      ├── ventas/      🟢 Venta, DetalleVenta, Pago, servicios
+    │   CylinderGlyph, DeliveryModal,   ├── reparto/     🟢 Pedido, Zona, CierreCaja
     │   MovementModal, ProtectedRoute)  └── reportes/    🔴 por crear
-    ├── pages/      (9 pantallas)
-    ├── data/mock.js  ← a eliminar a medida que se conecte la API
-    └── lib/        (dates.js, format.js)
+    ├── pages/      (10 pantallas, todas con API)
+    ├── data/mock.js  ← referencia histórica, sin imports en pantallas
+    └── lib/        (dates.js, format.js, roles.js, constantes.js)
 ```
 
 ---
@@ -275,22 +275,28 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
 
 | Modelo | Campos / comportamiento |
 |---|---|
-| `usuarios.User` | `AbstractUser` + `rol` (`ADMIN`/`REPARTIDOR`/`ALMACEN`, default `REPARTIDOR`) + `telefono` |
-| `clientes.Cliente` | `nombre`, `documento` (**único, obligatorio**: choca con RN-15), `telefono`, `direccion_referencia`, `activo`, `creado_el` |
+| `usuarios.User` | `AbstractUser` + `rol` (`ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER`/`SECRETARIADO`, default `REPARTIDOR`) + `telefono` |
+| `clientes.Cliente` | `nombre`, `tipo` (`IDENTIFICADO`/`CASUAL`), `documento` (opcional según RN-15; se mantiene `unique` cuando se informa), `telefono`, `direccion_referencia`, `activo`, `creado_el`. El cliente casual se identifica por dirección |
 | `productos.Producto` | `nombre`, `marca`, `tipo_balon` (`mg`/`sg`/`pg`), `tamano`, `precio_actual`, `activo`, timestamps. **Stock calculado** (no columnas): `stock_llenos`, `stock_vacios`, `stock_prestados`, `stock_total`. `actualizar_precio()` atómico (cierra histórico vigente y crea uno nuevo) |
 | `productos.PrecioHistorico` | `producto` FK, `precio`, `fecha_inicio`, `fecha_fin` (opc.). Solo lectura por API |
-| `inventario.MovimientoInventario` | `tipo_movimiento` (`INGRESO`/`SALIDA`/`PRESTAMO`/`DEVOLUCION`/`AJUSTE`), `estado_balon` (`LLENO`/`VACIO`), `cantidad` (> 0), `producto` FK, `usuario` FK, `fecha_hora`, `motivo`. Fuente del stock |
-| `inventario.Prestamo` | `cliente`, `producto`, `cantidad`, `repartidor`, `fecha_prestamo`, `fecha_compromiso_devolucion` (si falta → +7 días), `estado` (`ACTIVO`/`DEVUELTO`), `fecha_devolucion`. Al crear genera `PRESTAMO/LLENO`; `registrar_devolucion()` genera `DEVOLUCION/VACIO` (atómico). Expone `dias_atraso`/`esta_vencido` |
+| `inventario.MovimientoInventario` | `tipo_movimiento` (`INGRESO`/`SALIDA`/`PRESTAMO`/`DEVOLUCION`/`AJUSTE`/`VENTA`/`RECEPCION_VACIO`/`CARGA_INICIAL`), `estado_balon` (`LLENO`/`VACIO`), `cantidad` (> 0), `producto` FK, `usuario` FK, `venta` FK (opc.), `prestamo` FK (opc.), `fecha_hora`, `motivo`. Fuente del stock |
+| `inventario.Prestamo` | `cliente`, `producto`, `cantidad`, `repartidor`, `fecha_prestamo`, `fecha_compromiso_devolucion` (si falta → +7 días), `estado` (`ACTIVO`/`DEVUELTO`), `fecha_devolucion`, `venta_origen` FK (opc.), `pedido` FK (opc.), `producto_devuelto` FK (opc., RN-16), `es_saldo_inicial`. Expone `dias_atraso`/`esta_vencido`. El préstamo manual genera `PRESTAMO/LLENO`; el heredado de una venta **no** genera movimiento; `registrar_devolucion()` genera `DEVOLUCION/VACIO` (atómico) |
+| `ventas.Venta` | `cliente`, `repartidor`, `pedido` (opc.), `fecha_hora`, `total`, `total_pagado`, `saldo_pendiente`, `estado` (`PAGADA`/`PARCIAL`/`FIADA`/`ANULADA`), `fecha_compromiso_pago`, `observaciones`, `es_saldo_inicial`, datos de anulación, `client_uuid` único |
+| `ventas.DetalleVenta` | `venta`, `producto`, `cantidad`, `precio_unitario` histórico, `vacios_recibidos`, `subtotal` calculado |
+| `ventas.Pago` | `venta`, `monto`, `metodo` (`EFECTIVO`/`YAPE`/`FISE`), `fecha_hora`, `numero_operacion`, `estado_conciliacion`, `registrado_por`, `fecha_conciliacion`, `conciliado_por`, `observacion` |
+| `reparto.Zona` | `nombre`, `direccion_referencia`, `activo` |
+| `reparto.Pedido` / `PedidoDetalle` | `cliente` (opcional), `zona` (opc.), `direccion`, `referencia`, `repartidor` (opc.), `fecha`, `estado`, `motivo_no_entrega`, `venta`, `total` calculado; detalles con `producto`, `cantidad`, `precio_unitario` |
+| `reparto.CierreCaja` | `repartidor`, `fecha`, totales de efectivo/Yape/FISE pendiente/fiado, `efectivo_entregado`, `diferencia`, `estado` (`PENDIENTE`/`CONCILIADO`), `conciliado_por`, `fecha_conciliacion` |
 
-**No existen aún (🔴):** `Venta`, `DetalleVenta`, `Pago`, `Pedido`, `Zona`, `CierreCaja`, auditoría, rol `CHOFER`.
+**Aún no implementado (🔴):** auditoría de cambios, condonación de deudas (B-04 ⚠️), reportes.
 
-**Datos actuales de desarrollo (PostgreSQL):** 3 usuarios, 10 clientes, 6 productos (Solgas/Masgas × MG/SG/PG), 16 movimientos, 4 préstamos activos (1 vencido). Stock resultante: 139 llenos, 84 vacíos, 5 prestados. Cargados por `python manage.py seed_inventario` (no por la carga inicial de la API).
+**Datos actuales de desarrollo (PostgreSQL):** maestros cargados por `seed_inventario` y datos ficticios de operación cargados por `seed_demo` (pedidos, ventas, pagos FISE, préstamos y un cierre del día). `seed_demo` es idempotente por día y solo debe usarse en desarrollo.
 
-### 10.2 Modelo **objetivo** para F6/F7 (🔶, pendiente de aprobación)
+### 10.2 Modelo para F6/F7 (🟢 implementado)
 
-Construir **sobre lo que ya existe**, sin rehacerlo:
+Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva como contrato de campos:
 
-| Tabla | Campos propuestos |
+| Tabla | Campos contratados |
 |---|---|
 | **Venta** | `cliente` FK, `repartidor` FK→User, `pedido` FK (opc.), `fecha_hora`, `total`, `saldo_pendiente` (calculado en servicio), `estado` (`PAGADA`/`PARCIAL`/`FIADA`/`ANULADA`), `fecha_compromiso_pago` (opc.; sin fecha → alerta a 7 días), `observaciones`, `es_saldo_inicial` (bool), `anulada_por`/`fecha_anulacion`/`motivo_anulacion`, `client_uuid` (único; idempotencia ante doble envío) |
 | **DetalleVenta** | `venta` FK, `producto` FK, `cantidad`, `precio_unitario` (histórico), `vacios_recibidos` (intercambio) |
@@ -302,72 +308,82 @@ Construir **sobre lo que ya existe**, sin rehacerlo:
 **Reglas de implementación:**
 - `Pago.monto` ≤ `saldo_pendiente` (RN-13). `Venta.total/saldo/estado` se recalculan en servicio dentro de `transaction.atomic`.
 - Una venta con entrega crea `MovimientoInventario(VENTA, LLENO, −n)`; si hay vacío recibido, `RECEPCION_VACIO, VACIO, +n`.
-- **RN-17:** un `Prestamo` con `venta_origen` **no genera** movimiento `PRESTAMO` (los llenos ya bajaron por la venta). Hoy `Prestamo.save()` siempre genera `PRESTAMO/LLENO`: **debe condicionarse** o se descontará dos veces.
-- Anular: movimientos compensatorios, no se borra nada; el dinero cobrado se conserva hasta definir política (pregunta 6).
+- **RN-17:** un `Prestamo` con `venta_origen` **no genera** movimiento `PRESTAMO` (los llenos ya bajaron por la venta). Implementado en `Prestamo.save()`: solo el préstamo manual descuenta llenos y suma a prestados.
+- Anular: movimientos compensatorios, no se borra nada; el dinero cobrado se conserva hasta definir política (pregunta 6). La condonación de saldo sigue pendiente (B-04 ⚠️).
 
 ---
 
 ## 11. Estado actual del código 
 
-### 11.1 Pantallas (9) — rutas protegidas por sesión salvo `/login`
+### 11.1 Pantallas (10) — rutas protegidas por sesión salvo `/login`
 
 | Ruta | Archivo | Roles | Estado |
 |---|---|---|---|
-| `/login` | `Login.jsx` | público | 🟢 API. ⚠️ muestra credenciales de prueba en pantalla |
+| `/login` | `Login.jsx` | público | 🟢 API; sin credenciales de prueba en pantalla |
 | `/clientes` | `Clientes.jsx` | ADMIN, ALMACEN | 🟢 API: búsqueda (debounce), alta, edición, activar/desactivar |
 | `/productos` | `Productos.jsx` | ADMIN, ALMACEN | 🟢 API: alta/edición, cambio de precio con historial, actualización masiva (RNF-09), stock calculado |
-| `/carga-inicial` | `CargaInicial.jsx` | ADMIN | 🟢 API: stock inicial y préstamos vigentes (⚠️ guard defectuoso, §11.3). **Aún no incluye deudas** |
-| `/ruta` | `RouteToday.jsx` | ADMIN, REPARTIDOR (solo exige sesión; falta restricción de rol) | 🔴 mock: paradas, entrega con vacío, pago mixto, cierre de caja lateral, no entregados con motivo |
-| `/prestamos` | `Inventario/RegistrarPrestamo.jsx` | ADMIN, REPARTIDOR | 🔴 mock |
-| `/prestamos/gestion` | `Inventario/GestionPrestamos.jsx` | ADMIN, REPARTIDOR | 🔴 mock (el backend ya lo soporta) |
-| `/inventario` | `Inventario/PanelInventario.jsx` | ADMIN, ALMACEN | 🔴 mock (el backend ya lo soporta) |
-| `/fise` | `FiseInbox.jsx` | ADMIN | 🔴 mock (requiere `Pago`) |
+| `/carga-inicial` | `CargaInicial.jsx` | ADMIN | 🟢 API: stock, préstamos vigentes y deudas iniciales; consulta `GET .../carga-inicial/` al entrar y guard de marca única |
+| `/ruta` | `RouteToday.jsx` | ADMIN, REPARTIDOR | 🟢 pedidos asignados del día, entrega con/sin vacío, pago mixto, no entrega con motivo y cierre; el dueño solo concilia |
+| `/pedidos` | `Pedidos.jsx` | ADMIN, SECRETARIADO | 🟢 alta de pedidos con cliente rápido, zona o dirección libre y asignación de repartidor |
+| `/prestamos` | `Inventario/RegistrarPrestamo.jsx` | ADMIN, REPARTIDOR | 🟢 API: alta manual con cliente, producto, repartidor y fecha compromiso opcional |
+| `/prestamos/gestion` | `Inventario/GestionPrestamos.jsx` | ADMIN, REPARTIDOR | 🟢 API: filtros, vencimientos y devolución con producto de otra marca del mismo tamaño (RN-16) |
+| `/inventario` | `Inventario/PanelInventario.jsx` | ADMIN, ALMACEN, CHOFER | 🟢 API: stock calculado, movimientos, ajustes e histórico de precios; chofer sin edición de precios |
+| `/fise` | `FiseInbox.jsx` | ADMIN | 🟢 API: bandeja de vales pendientes/conciliados y conciliación por el dueño |
 
-**Acceso y redirección por rol:** aunque la intención es ADMIN/REPARTIDOR → `/ruta` y ALMACEN → `/inventario`, actualmente `/` siempre redirige a `/ruta`, y esa ruta solo exige sesión, sin validar el rol. Por ello, ALMACEN también puede terminar en `/ruta`. `HOME_BY_ROLE` solo redirige cuando se intenta entrar a una ruta que sí declara roles y el usuario no está autorizado. **Matiz:** `/productos` usa la API, pero inventario, préstamos y ruta aún leen productos/stock de `src/data/mock.js`: el cambio de precio no se refleja entre pantallas.
+**Acceso y redirección por rol:** `HOME_BY_ROLE` (en `src/lib/roles.js`) deriva ADMIN/REPARTIDOR → `/ruta`, ALMACEN/CHOFER → `/inventario` y SECRETARIADO → `/pedidos`, tanto al entrar a `/` como al intentar una ruta no autorizada. `/ruta`, `/pedidos` y el resto usan `ProtectedRoute` con listas explícitas de roles. `App.jsx` carga y normaliza todas las entidades desde la API; **ninguna pantalla importa `src/data/mock.js`**, que se conserva solo como referencia histórica. Matiz: `/ruta` la ve el dueño, pero el botón de registrar cierre solo aparece para `REPARTIDOR` (RN-20).
 
 ### 11.2 API disponible
 
 | Prefijo | Endpoints |
 |---|---|
 | `/health` | `GET` (público) |
-| `/api/auth/` | `POST login/`, `POST refresh/`, `POST logout/`, `GET me/` |
+| `/api/auth/` | `POST login/`, `POST refresh/`, `POST logout/`, `GET me/`, `GET repartidores/` |
 | `/api/clientes/` | CRUD; filtros `q`, `activo` |
 | `/api/productos/` | `catalogo/` (CRUD, filtros `marca`/`tipo`/`activo`), `catalogo/{pk}/actualizar-precio/`, `catalogo/actualizar-precios/` (masivo), `precios-historicos/` (solo lectura) |
-| `/api/inventario/` | `GET stock/`, `POST carga-inicial/`, CRUD `movimientos/`, CRUD `prestamos/`, `POST prestamos/{pk}/devolver/` |
+| `/api/inventario/` | `GET stock/`, `GET/POST carga-inicial/` (`items`, `prestamos`, `deudas`), `GET/POST movimientos/`, `GET/POST prestamos/`, `POST prestamos/{pk}/devolver/` |
+| `/api/ventas/` | `GET ventas/` (filtros `estado`, `cliente`), `POST ventas/{pk}/anular/` (solo dueño), `GET pagos/` (por defecto solo FISE), `POST pagos/{pk}/conciliar/` (solo dueño) |
+| `/api/reparto/` | `GET/POST zonas/`, `GET/POST pedidos/` (filtros `estado`, `fecha`), `POST pedidos/{pk}/asignar|entregar|no-entregar|reabrir/`, `GET/POST cierres/`, `POST cierres/{pk}/conciliar/` |
 
-Permisos actuales: `me`, `stock`, `precios-historicos`, `movimientos`, `prestamos` → cualquier autenticado; altas/ediciones de clientes y productos → `ADMIN`/`ALMACEN`; carga inicial → `ADMIN`. Paginación de 20.
+Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historicos` → cualquier autenticado; lectura de movimientos/préstamos/ventas/pagos → cualquier autenticado, con aislamiento de repartidor a lo suyo; crear movimientos → `ADMIN`/`ALMACEN`/`CHOFER` (RN-11); crear préstamos y entregar pedidos → `ADMIN`/`REPARTIDOR`; `devolver` → `ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER` (chofer confirmado por RN-11); registrar pedidos → `ADMIN`/`SECRETARIADO`/`REPARTIDOR`; asignar → `ADMIN`/`SECRETARIADO`; conciliar FISE y cierres → solo `ADMIN`; registrar cierre → solo `REPARTIDOR` (RN-20). Altas/ediciones de clientes y productos → `ADMIN`/`ALMACEN`; carga inicial → `ADMIN`. Sin PUT/PATCH/DELETE en movimientos ni préstamos. Paginación de 20 (el frontend usa `rows()` en `src/api/client.js`).
 
-### 11.3 Riesgos y deuda técnica detectados (arreglar en este orden)
+### 11.3 Riesgos y deuda técnica (estado actual)
 
-1. **Doble carga inicial.** El guard busca `motivo='Carga inicial RN-09'`, pero `seed_inventario` usa otros motivos → la API aceptaría otra carga y duplicaría el stock. El frontend no consulta si ya existe.
-2. **Stock mutable por API.** `movimientos` y `prestamos` permiten `PUT/PATCH/DELETE` a cualquier autenticado → pueden desalinear el stock. Deben ser solo crear/leer (+ acción `devolver`); correcciones por `AJUSTE`.
-3. **Permisos incompletos.** `REPARTIDOR` puede crear/editar movimientos de inventario; `ALMACEN` puede figurar como `repartidor` de un préstamo; `/ruta` solo exige sesión aunque la tabla la asigna a ADMIN/REPARTIDOR. Además, `/` siempre redirige a `/ruta` y no deriva al usuario según su rol.
+1. ~~**Doble carga inicial.**~~ 🟢 **Corregido:** motivo único en `apps/inventario/carga_inicial.py` compartido por API y `seed_inventario`, con motivos legacy en el guard; `GET .../carga-inicial/` consultado al entrar a la pantalla. El guard se revalúa dentro de `transaction.atomic` y ahora incluye stock, préstamos y **deudas** (B-07).
+2. ~~**Stock mutable por API.**~~ 🟢 **Corregido:** `movimientos` y `prestamos` son solo crear/leer (+ `devolver`); el router ya no expone `PUT/PATCH/DELETE`. Correcciones por `AJUSTE` con motivo. La entrega usa servicios atómicos con movimientos `VENTA`/`RECEPCION_VACIO`.
+3. ~~**Permisos incompletos.**~~ 🟢 **Corregido:** permisos por rol en API y frontend, incluidos `SECRETARIADO` (pedidos) y `CHOFER` (movimientos); el repartidor solo ve lo suyo. `/ruta` exige ADMIN/REPARTIDOR y `/` deriva según `HOME_BY_ROLE`.
 4. Borrar un `Producto` con movimientos/préstamos (`PROTECT`) devuelve 500 → capturar y responder 409 / desactivar.
 5. `AJUSTE` negativo: código muerto (`cantidad` positiva). Resolver con `cantidad` con signo o campo `sentido` (B-02).
-6. Login muestra contraseñas de prueba.
-7. `DEBUG=True`, `ALLOWED_HOSTS=['*']`, `SECRET_KEY` por defecto, cookies sin `Secure`. Externalizar por `.env`.
-8. Sin tests, lint ni CI; `npm run build` es la única verificación. Casi todo el backend integrado está **sin commit en Git**.
-9. README desactualizado (omite `movimientos`, `prestamos`, `devolver`).
-
+6. ~~Login muestra contraseñas de prueba.~~ 🟢 **Corregido:** se quitaron del formulario de login.
+7. ~~`DEBUG=True`, `ALLOWED_HOSTS=['*']`, `SECRET_KEY` por defecto~~ 🟢 **Corregido:** `DEBUG`/`ALLOWED_HOSTS`/`DJANGO_SECRET_KEY` se leen de `.env` (clave efímera solo en desarrollo; obligatoria con `DEBUG=false`). `AUTH_COOKIE_SECURE` ya dependía del entorno y en producción debe ser `true`.
+8. Sin suite automatizada de tests, lint ni CI. Verificación actual: `npm run build`, `manage.py check` y `makemigrations --check --dry-run`, más smoke manual de endpoints. Los cambios de esta integración siguen **sin commit en Git**.
+9. ~~README desactualizado.~~ 🟢 **Corregido:** incluye roles, endpoints, deudas, cierres y `seed_demo`.
+10. Pendiente: pagos posteriores a la entrega (RF-VEN-03), estado de cuenta (RF-VEN-07), préstamos a recuperar en la ruta (RF-REP-08), auditoría FISE, condonación (B-04 ⚠️), reportes (F8) y despliegue productivo (D-01).
 
 ### 11.4 Cobertura de reglas
 
 | Regla | Estado | Dónde |
 |---|---|---|
-| RN-01 | 🟡 backend sí, frontend mock | `Producto`, `MovimientoInventario`, `PanelInventario.jsx` |
+| RN-01 | 🟢 | `Producto`, `MovimientoInventario`, `PanelInventario.jsx` (stock por estado, marca y tamaño) |
 | RN-02 | 🟢 | `actualizar_precio()`, `PrecioHistorico`, `Productos.jsx` |
-| RN-03 | 🟡 backend sí, frontend mock | `Prestamo`, `RegistrarPrestamo.jsx` |
-| RN-04/05/06/07 | 🔴 solo prototipo | `App.jsx`, `DeliveryModal.jsx`, `FiseInbox.jsx`, `RouteToday.jsx` |
+| RN-03 | 🟢 | `Prestamo`, `RegistrarPrestamo.jsx`, `GestionPrestamos.jsx` |
+| RN-04/05/06/07 | 🟢 en la entrega | `registrar_entrega()`, `Pago`, `DeliveryModal.jsx`, `FiseInbox.jsx`, `RouteToday.jsx`. Falta pago posterior y estado de cuenta |
 | RN-08 | 🟢 respetada | sin módulo de facturación |
-| RN-09 | 🟡 API sí (guard defectuoso); falta incluir deudas | `CargaInicialAPIView`, `CargaInicial.jsx` |
-| RN-10 | 🔴 ruta fija de ejemplo | `RouteToday.jsx`, `mock.js` |
-| RN-11 | 🟡 backend sí, frontend mock | `MovimientoInventario`, `MovementModal.jsx` |
+| RN-09 | 🟢 | `CargaInicialAPIView` con `items`, `prestamos` y `deudas`; `CargaInicial.jsx` |
+| RN-10 | 🟢 | `Pedido` con zona o dirección libre; `Pedidos.jsx`, `RouteToday.jsx` |
+| RN-11 | 🟢 | `MovimientoInventario`, `MovementModal.jsx`, permisos de `ALMACEN`/`CHOFER` |
+| RN-12/RN-15 | 🟢 | `Cliente.tipo CASUAL`, cliente rápido en `Pedidos.jsx` y documento opcional |
+| RN-13 | 🟢 en la entrega | `registrar_entrega()` rechaza cobro mayor al total |
+| RN-16 | 🟢 | `Prestamo.registrar_devolucion(producto_devuelto=...)` valida mismo tamaño |
+| RN-17 | 🟢 | `Prestamo.save()` no crea movimiento cuando tiene `venta_origen` |
+| RN-18 | 🟢 | `PrestamoSerializer`, alta manual con 3/7/15 días o fecha libre |
+| RN-19 | 🟢 | `Venta.recalcular()` en `registrar_entrega()`; movimientos `VENTA`/`RECEPCION_VACIO` |
+| RN-20 | 🟢 | `generar_cierre()` deja cierre `PENDIENTE`; solo `REPARTIDOR` lo registra y solo `ADMIN` lo concilia |
 
 ### 11.5 Brechas de documentación F2/F3 (resumen)
 - F2 v1.0 es un delta: reutiliza números de v0.1 (consolidado en §4 y §8). HU-05 y HU-12 se actualizaron (fecha opcional + 7 días). **16 de 33 HU sin definir** (HU-02, 03, 08, 09, 10, 13, 16, 17, 18, 19, 20, 21, 24, 26, 30, 31): derivarlas de los RF, no inventarlas.
 - Falta un RF de **maestro de clientes** (ya implementado en código) y de **administración de usuarios** (usar Django admin salvo indicación).
-- No está claro quién registra los **pedidos** (RF-REP-01).
-- D-01 de despliegue (§9).
+- ~~No está claro quién registra los pedidos.~~ 🟢 Resuelto en Q4: dueño, secretaría y repartidor; se delega principalmente en secretaría (`/pedidos`).
+- D-01 de despliegue (§9): desarrollo local con PostgreSQL y nube para producción; aún sin configurar.
 
 ---
 
@@ -376,21 +392,21 @@ Permisos actuales: `me`, `stock`, `precios-historicos`, `movimientos`, `prestamo
 | ID | Ajuste | Estado |
 |---|---|---|
 | B-01 | `Producto.tamano` | 🟢 **hecho** (`tamano`) |
-| B-02 | `MovimientoInventario`: `estado_balon` | 🟢 hecho. 🔴 faltan `venta` FK, `prestamo` FK, `proveedor`, `documento_ref`, tipos `VENTA`/`RECEPCION_VACIO`/`SALIDA_PLANTA`/`CARGA_INICIAL` y manejo de cantidad con signo para `AJUSTE` |
-| B-03 | App `reparto`: `Zona`, `Pedido`, `PedidoDetalle`, `CierreCaja` | 🔴 pendiente (F7) |
-| B-04 | `Venta.estado += ANULADA` + datos de anulación (+ condonación ⚠️) | 🔴 en el diseño de `Venta` |
-| B-05 | `Pago.registrado_por`, `fecha_conciliacion`, `conciliado_por` | 🔴 en el diseño de `Pago` |
-| B-06 | `Cliente.documento` opcional (RN-15), exigir nombre + teléfono | 🔴 hoy es único y obligatorio |
-| B-07 | Saldos iniciales: `Venta.es_saldo_inicial`, `Prestamo.es_saldo_inicial`; la carga inicial debe incluir **deudas** | 🔴 |
-| B-08 | `Prestamo`: `venta_origen`, devolución parcial; "vencido" calculado | 🟡 vencido calculado ya existe |
-| B-09 | Rol `CHOFER` | 🔴 |
-| B-10 | Auditoría (`RegistroAuditoria` o `django-simple-history`) | 🔴 |
+| B-02 | `MovimientoInventario`: `estado_balon` | 🟢 hecho. FKs `venta`/`prestamo`, `documento_ref` y tipos `VENTA`/`RECEPCION_VACIO`/`SALIDA_PLANTA`/`CARGA_INICIAL` implementados. 🔴 faltan `proveedor` y cantidad con signo/sentido para `AJUSTE` |
+| B-03 | App `reparto`: `Zona`, `Pedido`, `PedidoDetalle`, `CierreCaja` | 🟢 hecho (F7) |
+| B-04 | `Venta.estado += ANULADA` + datos de anulación (+ condonación ⚠️) | 🟢 anulación implementada; ⚠️ **sin condonación de deudas** (confirmado) |
+| B-05 | `Pago.registrado_por`, `fecha_conciliacion`, `conciliado_por` | 🟢 hecho |
+| B-06 | `Cliente.documento` opcional (RN-15), exigir nombre + teléfono | 🟢 hecho; además `Cliente.tipo` (`IDENTIFICADO`/`CASUAL`) |
+| B-07 | Saldos iniciales: `Venta.es_saldo_inicial`, `Prestamo.es_saldo_inicial`; la carga inicial debe incluir **deudas** | 🟢 hecho: deudas como ventas fiadas de saldo inicial |
+| B-08 | `Prestamo`: `venta_origen`, devolución parcial; "vencido" calculado | 🟢 hecho excepto devolución parcial |
+| B-09 | Rol `CHOFER` | 🟢 hecho (migración `usuarios/0003_alter_user_rol.py`); permisos de RN-11 aplicados a movimientos |
+| B-10 | Auditoría (`RegistroAuditoria` o `django-simple-history`) | 🔴 pendiente |
 | B-11 | Una sola fuente de precio (`precio_actual` derivado/sincronizado con `PrecioHistorico`) | 🟢 `actualizar_precio()` atómico lo cumple |
-| B-12 | Campos derivados de `Venta` en capa de servicio con `atomic` | 🔴 |
-| B-13 | **Nuevo:** `Prestamo` con `venta_origen` no genera movimiento `PRESTAMO` (RN-17) | 🔴 |
-| B-14 | **Nuevo:** `Venta.client_uuid` único para idempotencia (doble toque con datos móviles) | 🔴 |
+| B-12 | Campos derivados de `Venta` en capa de servicio con `atomic` | 🟢 `registrar_entrega()` y `generar_cierre()` en `apps/ventas/services.py` |
+| B-13 | **Nuevo:** `Prestamo` con `venta_origen` no genera movimiento `PRESTAMO` (RN-17) | 🟢 hecho y verificado |
+| B-14 | **Nuevo:** `Venta.client_uuid` único para idempotencia (doble toque con datos móviles) | 🟢 hecho en `registrar_entrega()` |
 
-Tipos de `MovimientoInventario` propuestos (B-02): `INGRESO` (llenos +), `VENTA` (llenos −), `RECEPCION_VACIO` (vacíos +), `SALIDA_PLANTA` (vacíos −), `PRESTAMO` (llenos −, solo préstamo manual), `DEVOLUCION` (vacíos +), `AJUSTE` (± con estado y motivo obligatorio), `CARGA_INICIAL`. *Prestados* = suma de préstamos activos (no es estado de stock).
+Tipos de `MovimientoInventario` implementados (B-02): `INGRESO` (llenos/vacíos +), `VENTA` (llenos −), `RECEPCION_VACIO` (vacíos +), `SALIDA_PLANTA` (vacíos −), `PRESTAMO` (llenos −, solo préstamo manual), `DEVOLUCION` (vacíos +), `AJUSTE` (hoy solo positivo, con estado y motivo obligatorios), `CARGA_INICIAL`. *Prestados* = suma de préstamos activos (no es estado de stock).
 
 ---
 
@@ -404,9 +420,9 @@ Tipos de `MovimientoInventario` propuestos (B-02): `INGRESO` (llenos +), `VENTA`
 - Sin conexión: avisar y no perder lo guardado (RNF-04). Sin offline completo en v1.
 - Venta sin vacío → una pantalla crea venta **y** préstamo como dos registros (RN-04, RN-17).
 
-### Pantallas por construir o conectar
-- **Conectar a la API (existen en mock):** Mi ruta, Registrar préstamo, Gestión de préstamos, Panel de inventario, Bandeja FISE.
-- **Faltan:** Dashboard del dueño con alertas (préstamos/fiados vencidos, no entregados, stock bajo), Pedidos (crear y asignar), Ventas (listado, detalle con pagos, pago posterior, anular), Estado de cuenta del cliente (HU-15), Cierre de caja del dueño, Reportes (RPT-01…06; mínimos: deudas, préstamos vencidos, caja del día, stock).
+### Pantallas conectadas y pendientes
+- **Conectadas a la API:** Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Bandeja FISE y Carga inicial. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
+- **Faltan:** Dashboard del dueño con alertas (préstamos/fiados vencidos, no entregados, stock bajo), listado de Ventas con detalle y pago posterior, Estado de cuenta del cliente (HU-15), vista dedicada de Cierre de caja del dueño y Reportes (RPT-01…06; mínimos: deudas, préstamos vencidos, caja del día, stock).
 - Usuarios: Django admin (⚠️ sin RF explícito).
 
 
@@ -424,6 +440,8 @@ Tipos de `MovimientoInventario` propuestos (B-02): `INGRESO` (llenos +), `VENTA`
 8. **Zonas:** ¿catálogo fijo o texto libre? **RESPUESTA: Se podria tener un catalogo con las direcciones de clientes mas frecuentes y apartado de texto libre para direcciones nuevas o no tan frecuentes**
 9. ¿Puede el repartidor ver el estado de cuenta del cliente al cobrar? **RESPUESTA: Si lo puede ver**
 10. **Despliegue:** nube o laptop local (D-01). **RESPUESTA: Desarrollo de manera, nube para produccion**
+11. **Devoluciones y chofer:** ¿debe `CHOFER` poder registrar devoluciones de préstamos? **RESPUESTA: Sí, se mantiene por RN-11 (entradas/salidas de balones).**
+12. **B-04:** ¿la anulación de ventas incluye condonación de deudas? **RESPUESTA: No; solo anulación con trazabilidad. La condonación sigue fuera de alcance (⚠️).**
 
 ---
 
@@ -439,4 +457,4 @@ Tipos de `MovimientoInventario` propuestos (B-02): `INGRESO` (llenos +), `VENTA`
 - Al conectar una pantalla mock, **eliminar su uso de `src/data/mock.js`** y verificar con `npm run build`.
 - Interfaz y errores en español con el vocabulario del negocio.
 - **Casos de prueba obligatorios (automatizar):** pago parcial seguido de otro parcial; pago mayor al saldo; préstamo sin devolución y vencimiento a los 7 días; devolución duplicada; vale FISE que no cubre el total; venta fiada + préstamo en una misma operación (sin doble descuento de llenos, RN-17); venta anulada (inventario y saldo); carga inicial una sola vez (incluida tras `seed_inventario`); doble envío de la misma venta.
-- Cómo ejecutar: backend `python -m venv .venv` → `pip install -r requirements.txt` → `migrate` → `seed_inventario` → `runserver 8000`; frontend `npm install` → copiar `.env.example` → `npm run dev` (usar el mismo host `localhost` o `127.0.0.1` en ambos para la cookie).
+- Cómo ejecutar: backend `python -m venv .venv` → `pip install -r requirements.txt` → `migrate` → `seed_inventario` → `seed_demo` (opcional, datos ficticios de operación) → `runserver 8000`; frontend `npm install` → copiar `.env.example` → `npm run dev` (usar el mismo host `localhost` o `127.0.0.1` en ambos para la cookie).

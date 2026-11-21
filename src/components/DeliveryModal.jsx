@@ -1,10 +1,22 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Banknote, Minus, PackageCheck, PackageX, Plus, Smartphone, Ticket, TriangleAlert, Wallet } from 'lucide-react'
 import { Modal } from './Modal'
 import { Badge } from './Badge'
+import { FISE_VALOR } from '../lib/constantes'
 import { money, moneyInput, parseMoney, saleState } from '../lib/format'
 
-const FISE_VALUE = 20
+// randomUUID solo existe en contextos seguros; en celulares por HTTP caemos a getRandomValues.
+function nuevoClientUuid() {
+  if (typeof crypto === 'undefined') {
+    return `entrega-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  }
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
 
 function MoneyField({ id, label, icon: Icon, value, onChange, onExact, exactLabel = 'Exacto' }) {
   return (
@@ -48,8 +60,12 @@ export function DeliveryModal({ order, onClose, onSave }) {
   const [efectivo, setEfectivo] = useState('')
   const [yape, setYape] = useState('')
   const [vales, setVales] = useState(0)
+  const [numeroOperacion, setNumeroOperacion] = useState('')
+  const [clientUuid] = useState(nuevoClientUuid) // se genera al abrir el modal y se reutiliza en cada reintento
+  const [saving, setSaving] = useState(false)
+  const enviandoRef = useRef(false)
 
-  const valesAmount = vales * FISE_VALUE
+  const valesAmount = vales * FISE_VALOR
   const paid = parseMoney(efectivo) + parseMoney(yape) + valesAmount
   const state = useMemo(() => saleState(order.total, paid), [order.total, paid])
   const vuelto = Math.max(paid - order.total, 0)
@@ -57,9 +73,11 @@ export function DeliveryModal({ order, onClose, onSave }) {
   const remaining = Math.max(order.total - parseMoney(yape) - valesAmount, 0)
 
   const payload = {
+    client_uuid: clientUuid,
     efectivo: parseMoney(efectivo),
     yape: parseMoney(yape),
     vales,
+    numeroOperacion: numeroOperacion.trim(),
     vacio,
     pagado: paid,
     saldo: state.balance,
@@ -71,9 +89,16 @@ export function DeliveryModal({ order, onClose, onSave }) {
     setEfectivo(remaining > 0 ? remaining.toFixed(2) : '')
   }
 
-  function submit(goToLoan = false) {
-    if (vacio === null) return
-    onSave(payload, { goToLoan })
+  async function submit(goToLoan = false) {
+    if (vacio === null || saving || enviandoRef.current) return
+    enviandoRef.current = true
+    setSaving(true)
+    try {
+      await onSave(payload, { goToLoan })
+    } finally {
+      setSaving(false)
+      enviandoRef.current = false
+    }
   }
 
   return (
@@ -155,6 +180,19 @@ export function DeliveryModal({ order, onClose, onSave }) {
               value={yape}
               onChange={setYape}
             />
+            <div className="px-4 pb-4">
+              <label htmlFor="pago-yape-op" className="field-label">
+                N.º de operación Yape (opcional)
+              </label>
+              <input
+                id="pago-yape-op"
+                type="text"
+                value={numeroOperacion}
+                onChange={(event) => setNumeroOperacion(event.target.value)}
+                placeholder="Ej. 987654321"
+                className="field-control"
+              />
+            </div>
 
             <div className="px-4 py-4">
               <div className="flex items-center justify-between gap-3">
@@ -249,18 +287,29 @@ export function DeliveryModal({ order, onClose, onSave }) {
         <button
           type="button"
           onClick={() => submit(false)}
-          disabled={vacio === null}
+          disabled={vacio === null || saving}
+          aria-busy={saving}
           className="btn-primary h-14 w-full text-base"
         >
-          Guardar venta
+          {saving ? 'Guardando…' : 'Guardar venta'}
         </button>
         {vacio === false ? (
-          <button type="button" onClick={() => submit(true)} className="btn-quiet mt-1.5 w-full">
+          <button
+            type="button"
+            onClick={() => submit(true)}
+            disabled={saving}
+            aria-busy={saving}
+            className="btn-quiet mt-1.5 w-full"
+          >
             Guardar venta y registrar préstamo
           </button>
         ) : (
           <p className="mt-2 text-center text-[11px] text-acero">
-            {vacio === null ? 'Indica si recogiste el vacío.' : 'El saldo se calcula automáticamente.'}
+            {saving
+              ? 'Guardando la venta, no cierres la pantalla.'
+              : vacio === null
+                ? 'Indica si recogiste el vacío.'
+                : 'El saldo se calcula automáticamente.'}
           </p>
         )}
       </div>

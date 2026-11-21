@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.clientes.models import Cliente
@@ -10,6 +12,62 @@ class ZonaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Zona
         fields = ['id', 'nombre', 'direccion_referencia', 'activo']
+
+
+class RegistrarEntregaSerializer(serializers.Serializer):
+    """Payload de ``POST /reparto/pedidos/{id}/entregar/``.
+
+    RN-04/RN-06: efectivo, yape y vales son importes cobrados al cliente.
+    Un valor negativo falsearía el cuadre del cierre, por eso ``min_value=0``.
+    """
+
+    vacio = serializers.BooleanField(
+        error_messages={'required': 'Indica si recogiste el vacío.'},
+    )
+    efectivo = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        default=Decimal('0.00'),
+        min_value=Decimal('0.00'),
+        error_messages={'min_value': 'El efectivo no puede ser negativo.'},
+    )
+    yape = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        default=Decimal('0.00'),
+        min_value=Decimal('0.00'),
+        error_messages={'min_value': 'El monto Yape no puede ser negativo.'},
+    )
+    vales = serializers.IntegerField(
+        required=False,
+        default=0,
+        min_value=0,
+        error_messages={'min_value': 'La cantidad de vales no puede ser negativa.'},
+    )
+    numero_operacion = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    observacion = serializers.CharField(required=False, allow_blank=True, default='')
+    client_uuid = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+
+class RegistrarCierreSerializer(serializers.Serializer):
+    """Payload de ``POST /reparto/cierres/``.
+
+    RN-20: el efectivo rendido no puede ser negativo; de lo contrario la
+    diferencia contra lo cobrado dejaría de reflejar un faltante real.
+    """
+
+    fecha = serializers.DateField(required=False, allow_null=True)
+    efectivo_entregado = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        min_value=Decimal('0.00'),
+        error_messages={'min_value': 'El efectivo entregado no puede ser negativo.'},
+    )
+    observaciones = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class PedidoDetalleSerializer(serializers.ModelSerializer):

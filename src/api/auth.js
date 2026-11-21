@@ -11,3 +11,7 @@ export function fetchMe() {
 export function logout() {
   return api.post('/auth/logout/')
 }
+
+export function listRepartidores() {
+  return api.get('/auth/repartidores/')
+}

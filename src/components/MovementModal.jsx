@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, Minus, Plus, TriangleAlert } from 'lucide-react'
 import { Modal } from './Modal'
-import { PRODUCTS } from '../data/mock'
 
 const QUICK_QUANTITIES = [1, 5, 10, 24]
 
-export function MovementModal({ inventory, onClose, onSave }) {
+export function MovementModal({ inventory, products, onClose, onSave }) {
   const [tipo, setTipo] = useState('INGRESO')
-  const [productId, setProductId] = useState(PRODUCTS[0].id)
+  const [productId, setProductId] = useState(products[0]?.id ?? '')
   const [estadoBalon, setEstadoBalon] = useState('lleno')
   const [cantidad, setCantidad] = useState(1)
   const [motivo, setMotivo] = useState('')
@@ -17,7 +16,7 @@ export function MovementModal({ inventory, onClose, onSave }) {
   const isExit = tipo === 'SALIDA'
   const resulting = isExit ? current - cantidad : current + cantidad
   const invalid = cantidad < 1 || (isExit && cantidad > current)
-  const product = PRODUCTS.find((item) => item.id === productId)
+  const product = products.find((item) => item.id === productId)
 
   const stateLabel = estadoBalon === 'lleno' ? 'llenos' : 'vacíos'
   const summary = useMemo(() => {
@@ -86,7 +85,7 @@ export function MovementModal({ inventory, onClose, onSave }) {
                 onChange={(event) => setProductId(event.target.value)}
                 className="field-control appearance-none pr-10"
               >
-                {PRODUCTS.map((item) => (
+                {products.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.nombre} ({item.tipo}), {item.marca}
                   </option>

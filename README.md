@@ -2,23 +2,21 @@
 
 Prototipo de una aplicación de gestión de operaciones para Inversiones Ventas y Servicios Generales FranNico E.I.R.L., empresa distribuidora de balones de GLP en Chepén, La Libertad.
 
-El proyecto tiene un backend Django conectado para autenticación, maestro de productos, clientes y carga inicial de inventario. Los flujos operativos de ruta, préstamos, inventario y vales FISE siguen funcionando con datos de ejemplo en memoria mientras se migran en sprints posteriores.
+El proyecto tiene un backend Django conectado para autenticación, maestros, carga inicial y los flujos operativos de pedidos, ruta, ventas, préstamos, inventario y vales FISE. No requiere backend adicional ni credenciales escritas en el frontend.
 
 ## Funcionalidades conectadas al backend
 
-- **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN`, `REPARTIDOR` y `ALMACEN`.
-- **Productos:** alta, edición, activación/desactivación, cambio de precio con histórico y actualización masiva por marca o tamaño (RNF-09).
-- **Clientes:** alta, edición, búsqueda y activación/desactivación.
-- **Carga inicial:** registro único de stock de apertura y préstamos vigentes (solo `ADMIN`).
+- **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN` (dueño), `REPARTIDOR`, `ALMACEN`, `CHOFER` (RN-11) y `SECRETARIADO` (pedidos).
+- **Pedidos y asignación:** alta de pedidos con cliente rápido, zona o dirección libre, productos y asignación de repartidor (`/pedidos`).
+- **Ruta de hoy:** pedidos asignados al repartidor, entrega con vacío, pago mixto (efectivo, Yape, vales FISE), no entrega con motivo y cierre de caja del repartidor.
+- **Ventas y cobros:** la entrega genera `Venta`, `DetalleVenta` y `Pagos` de forma atómica; saldo, estado e inventario se recalculan en el backend. Préstamo sin vacío se crea junto con la venta sin descontar llenos dos veces (RN-17).
+- **FISE:** vales de S/ 20 registrados como pendientes y conciliados por el dueño desde la bandeja.
+- **Préstamos:** alta manual, préstamo heredado de una entrega, devolución con otra marca del mismo tamaño (RN-16) y alerta de vencimiento.
+- **Inventario:** llenos, vacíos y prestados calculados por movimientos; entradas/salidas, ajustes e histórico de precios.
+- **Carga inicial:** registro único de stock, préstamos vigentes y deudas heredadas como ventas fiadas de saldo inicial (solo `ADMIN`). El guard se consulta al entrar a la pantalla.
+- **Movimientos y préstamos:** solo crear/leer; los préstamos se cierran con `POST .../devolver/`. No existen PUT/PATCH/DELETE sobre estos recursos.
 
-## Funcionalidades aún en prototipo
-
-- **Ruta de hoy:** revisar pedidos, registrar entregas y pagos en efectivo, Yape o vales FISE, y marcar pedidos no entregados.
-- **Préstamos:** registrar préstamos manuales o vinculados a una entrega sin devolución de balón vacío, y registrar devoluciones.
-- **Inventario:** consultar llenos, vacíos y prestados; registrar ingresos y salidas.
-- **Vales FISE:** consultar vales pendientes o conciliados y marcar su conciliación.
-
-Estos últimos cambios se conservan solo mientras la aplicación está abierta. Al recargar la página vuelven a los datos iniciales de `src/data/mock.js`.
+`src/data/mock.js` se conserva como referencia histórica, pero ninguna pantalla lo importa: al recargar se vuelve a consultar el backend.
 
 ## Requisitos
 
@@ -46,10 +44,13 @@ python -m pip install -r requirements.txt
 copy .env.example .env
 python manage.py migrate
 python manage.py seed_inventario
+python manage.py seed_demo
 python manage.py runserver 8000
 ```
 
 El backend quedará disponible en `http://127.0.0.1:8000/`. La conexión se controla con `DATABASE_URL` en `frannico_backend/.env` (por defecto apunta a `postgresql://frannico:frannico_local_2026@127.0.0.1:5432/frannico`).
+
+Configuración sensible, siempre desde `frannico_backend/.env` (nunca versionada): `DEBUG`, `ALLOWED_HOSTS` y `DJANGO_SECRET_KEY`. `DEBUG` usa `false` por omisión; `ALLOWED_HOSTS` admite hosts separados por coma; `DJANGO_SECRET_KEY` es obligatoria cuando `DEBUG=false`. En desarrollo, si no hay clave, Django genera una efímera al arrancar (las sesiones se invalidan al reiniciar). El archivo `.env.example` indica cómo generar una clave propia.
 
 Para traer los datos del SQLite anterior en vez de usar el seed:
 
@@ -85,14 +86,47 @@ Usuarios de prueba creados por `seed_inventario`:
 | `admin` | `admin123` | Administrador |
 | `luis.chavez` | `repartidor123` | Repartidor |
 | `marco.ruiz` | `almacen123` | Encargado de almacén |
+| `secretaria.demo` | `secretaria123` | Secretariado (creado por `seed_demo`) |
+| `chofer.demo` | `chofer123` | Chofer (creado por `seed_demo`) |
 
-Endpoints disponibles en este incremento:
+`seed_demo` requiere que `seed_inventario` ya haya creado `admin` y `luis.chavez`. Carga zonas, clientes, pedidos, ventas, pagos FISE, préstamos y un cierre ficticios; es idempotente por día y no debe ejecutarse sobre datos reales.
+
+### Permisos por rol
+
+Las rutas del frontend y los endpoints coinciden con esta matriz. Las acciones no listadas se rechazan en el backend (401/403; 405 si el método no existe).
+
+| Acción | ADMIN | REPARTIDOR | ALMACEN | CHOFER | SECRETARIADO |
+| --- | --- | --- | --- | --- | --- |
+| Ver stock, productos, clientes, histórico de precios | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Crear/editar productos y clientes | ✓ | — | ✓ | — | — |
+| Ver carga inicial y registrarla (incluye deudas) | ✓ | — | — | — | — |
+| Leer movimientos | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Crear movimientos | ✓ | — | ✓ | ✓ (RN-11) | — |
+| Leer préstamos | ✓ | solo los suyos | ✓ | ✓ | ✓ |
+| Crear préstamos | ✓ | ✓ | — | — | — |
+| Devolver préstamos | ✓ | ✓ | ✓ | ✓\* | ✓ |
+| Registrar pedidos | ✓ | ✓ | — | — | ✓ |
+| Asignar pedidos | ✓ | — | — | — | ✓ |
+| Entregar / no entregar / reabrir pedidos | ✓ | ✓ | — | — | — |
+| Registrar cierre de caja | — | ✓ | — | — | — |
+| Conciliar cierre | ✓ | — | — | — | — |
+| Conciliar vales FISE | ✓ | — | — | — | — |
+
+\* La participación del chofer en devoluciones está confirmada: RN-11 lo habilita para entradas/salidas de balones y la devolución suma vacíos al almacén.
+
+Endpoints disponibles:
 
 - `/health` (diagnóstico)
-- `/api/auth/login/`, `/api/auth/refresh/`, `/api/auth/logout/`, `/api/auth/me/`
+- `/api/auth/login/`, `/api/auth/refresh/`, `/api/auth/logout/`, `/api/auth/me/`, `/api/auth/repartidores/`
 - `/api/productos/catalogo/`, `/api/productos/catalogo/<id>/actualizar-precio/`, `/api/productos/catalogo/actualizar-precios/`, `/api/productos/precios-historicos/`
 - `/api/clientes/`
-- `/api/inventario/stock/`, `/api/inventario/carga-inicial/`
+- `/api/inventario/stock/`, `/api/inventario/carga-inicial/` (`GET` de estado y `POST` único con `items`, `prestamos`, `deudas`)
+- `/api/inventario/movimientos/` (`GET`, `POST`)
+- `/api/inventario/prestamos/` (`GET`, `POST`), `/api/inventario/prestamos/<id>/devolver/` (`POST`, opcionalmente con `producto_devuelto`)
+- `/api/ventas/ventas/` (`GET`), `/api/ventas/ventas/<id>/anular/` (`POST`, solo dueño)
+- `/api/ventas/pagos/` (`GET`, por defecto solo FISE), `/api/ventas/pagos/<id>/conciliar/` (`POST`, solo dueño)
+- `/api/reparto/zonas/`, `/api/reparto/pedidos/`, `/api/reparto/pedidos/<id>/asignar|entregar|no-entregar|reabrir/`
+- `/api/reparto/cierres/`, `/api/reparto/cierres/<id>/conciliar/`
 
 Si PowerShell impide activar el entorno virtual:
 
@@ -124,7 +158,8 @@ Puedes fijar la URL manualmente en `.env` (el cliente agrega `/api` si falta).
 | `npm run preview` | Sirve localmente la compilación existente en `dist/`. Ejecuta primero `npm run build`. |
 | `python manage.py check` | Valida la configuración de Django. |
 | `python manage.py migrate` | Aplica las migraciones en PostgreSQL. |
-| `python manage.py seed_inventario` | Carga los datos de demostración. |
+| `python manage.py seed_inventario` | Carga los datos base de demostración (maestros y stock). |
+| `python manage.py seed_demo` | Carga datos ficticios de ruta, ventas, FISE, préstamos y cierre (requiere `seed_inventario`). |
 | `python manage.py reset_demo_data [--dry-run] [--noinput]` | Elimina solo los datos de demostración. |
 | `python manage.py runserver 8000` | Inicia el backend Django (desde `frannico_backend/` y con el entorno virtual activo). |
 
@@ -144,12 +179,12 @@ src/
 ├── api/                    # Cliente Axios y llamadas por dominio
 ├── components/             # Componentes compartidos y guardas de ruta
 ├── context/                # AuthContext con la sesión del usuario
-├── data/mock.js            # Datos iniciales de los flujos aún no migrados
-├── pages/                  # Login, productos, clientes, carga inicial y operación mock
-├── App.jsx                 # Rutas protegidas y estado operativo temporal
+├── data/mock.js            # Referencia histórica (sin imports en pantallas)
+├── pages/                  # Login, maestros, carga inicial y flujos operativos
+├── App.jsx                 # Rutas protegidas, carga API y handlers
 ├── main.jsx                # BrowserRouter + AuthProvider
 ├── index.css
-├── lib/                    # Utilidades de fechas y formato
+├── lib/                    # Utilidades de fechas, formato, roles y constantes
 └── tailwind.config.js
 
 frannico_backend/
@@ -157,6 +192,8 @@ frannico_backend/
 ├── apps/clientes/
 ├── apps/productos/
 ├── apps/inventario/
+├── apps/ventas/            # Venta, DetalleVenta, Pago y servicios
+├── apps/reparto/           # Zona, Pedido, PedidoDetalle, CierreCaja
 └── config/
 
 Contexto_Proyecto_FranNico.md # Reglas de negocio y diseño del sistema
@@ -164,6 +201,6 @@ Contexto_Proyecto_FranNico.md # Reglas de negocio y diseño del sistema
 
 ## Estado y alcance
 
-Sprint 0 y 1 de la integración están implementados: frontend y backend comparten autenticación y maestros. La sesión viaja en cookies `frannico_access` y `frannico_refresh` con `httpOnly`; JavaScript no lee los tokens.
+Sprints 0 a 2 de la integración están implementados: frontend y backend comparten autenticación, maestros, carga inicial y operación diaria. La sesión viaja en cookies `frannico_access` y `frannico_refresh` con `httpOnly`; JavaScript no lee los tokens. Las deudas iniciales se registran como ventas fiadas de saldo inicial y los cierres quedan pendientes hasta que el dueño los concilia.
 
-Todavía no hay persistencia para ruta, préstamos, inventario operativo ni FISE; tampoco hay PWA/offline, auditoría FISE completa ni emisión de boletas o facturas. Para conocer las reglas de negocio y el plan de integración, consulta [Contexto_Proyecto_FranNico.md](./Contexto_Proyecto_FranNico.md).
+Todavía no hay condonación de deudas (B-04 marcada como ⚠️ en el contexto), auditoría FISE completa, PWA/offline, reportes ni emisión de boletas o facturas (RN-08). Para conocer las reglas de negocio y el plan de integración, consulta [Contexto_Proyecto_FranNico.md](./Contexto_Proyecto_FranNico.md).
