@@ -23,4 +23,7 @@ class ClienteViewSet(viewsets.ModelViewSet):
         activo = self.request.query_params.get('activo')
         if activo is not None:
             queryset = queryset.filter(activo=activo.lower() in ('true', '1'))
+        tipo = self.request.query_params.get('tipo')
+        if tipo:
+            queryset = queryset.filter(tipo=tipo)
         return queryset.distinct()

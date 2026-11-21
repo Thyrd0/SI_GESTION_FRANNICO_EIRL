@@ -10,6 +10,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from apps.clientes.models import Cliente
+from apps.clientes.services import obtener_o_crear_casual
 from apps.productos.models import Producto
 from apps.reparto.models import Pedido, PedidoDetalle, Zona
 from apps.usuarios.models import User
@@ -83,12 +84,7 @@ class Command(BaseCommand):
             )
             clientes[documento] = cliente
 
-        casual, _ = Cliente.objects.get_or_create(
-            nombre='Cliente ocasional',
-            tipo=Cliente.TipoCliente.CASUAL,
-            direccion_referencia='Prolongación Grau 380 (sin número)',
-            defaults={'telefono': None, 'documento': None},
-        )
+        casual, _ = obtener_o_crear_casual('Prolongación Grau 380 (sin número)')
 
         productos = list(Producto.objects.filter(activo=True).order_by('id')[:4])
         if len(productos) < 4:

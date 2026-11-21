@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.clientes.models import Cliente
+from apps.clientes.services import obtener_o_crear_casual
 from apps.inventario.models import MovimientoInventario, Prestamo
 from apps.reparto.models import CierreCaja, Pedido
 
@@ -76,11 +76,7 @@ def registrar_entrega(
 
     cliente = pedido.cliente
     if cliente is None:
-        cliente = Cliente.objects.create(
-            nombre='Cliente ocasional',
-            tipo=Cliente.TipoCliente.CASUAL,
-            direccion_referencia=pedido.direccion,
-        )
+        cliente, _ = obtener_o_crear_casual(pedido.direccion)
         pedido.cliente = cliente
 
     responsable = pedido.repartidor if pedido.repartidor_id else (usuario if _es_repartidor(usuario) else None)

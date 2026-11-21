@@ -9,6 +9,7 @@ const EMPTY_CLIENT = { nombre: '', documento: '', telefono: '', direccion_refere
 export function Clientes() {
   const [clients, setClients] = useState([])
   const [query, setQuery] = useState('')
+  const [tipo, setTipo] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -20,14 +21,14 @@ export function Clientes() {
     setLoading(true)
     setError('')
     try {
-      const { data } = await listClients({ q: query })
+      const { data } = await listClients({ q: query, tipo })
       setClients(Array.isArray(data) ? data : data.results ?? [])
     } catch (requestError) {
       setError(apiMessage(requestError, 'No se pudo cargar los clientes.'))
     } finally {
       setLoading(false)
     }
-  }, [query])
+  }, [query, tipo])
 
   useEffect(() => {
     const timer = window.setTimeout(load, 250)
@@ -92,16 +93,28 @@ export function Clientes() {
 
       <section className="overflow-hidden rounded-[3px] border border-linea bg-papel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-acero" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar por nombre o DNI/RUC"
-              className="field-control h-11 pl-9"
-              aria-label="Buscar clientes"
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-acero" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Buscar por nombre o DNI/RUC"
+                className="field-control h-11 pl-9"
+                aria-label="Buscar clientes"
+              />
+            </div>
+            <select
+              value={tipo}
+              onChange={(event) => setTipo(event.target.value)}
+              className="h-11 rounded-[3px] border border-linea bg-white px-3 text-sm"
+              aria-label="Filtrar por tipo de cliente"
+            >
+              <option value="">Todos los tipos</option>
+              <option value="IDENTIFICADO">Identificados</option>
+              <option value="CASUAL">Casuales</option>
+            </select>
           </div>
           <button type="button" onClick={openCreate} className="btn-primary text-sm">
             <Plus className="h-4 w-4" /> Nuevo cliente
