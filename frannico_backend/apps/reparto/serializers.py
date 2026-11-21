@@ -121,6 +121,15 @@ class PedidoSerializer(serializers.ModelSerializer):
         repartidor = attrs.get('repartidor')
         if repartidor and repartidor.rol != User.Rol.REPARTIDOR:
             raise serializers.ValidationError({'repartidor': 'El asignado debe tener rol REPARTIDOR.'})
+        usuario = self.context['request'].user
+        if (
+            getattr(usuario, 'rol', None) == User.Rol.REPARTIDOR
+            and repartidor
+            and repartidor.pk != usuario.pk
+        ):
+            raise serializers.ValidationError(
+                {'repartidor': 'Un pedido de campo no puede asignarse a otro repartidor.'}
+            )
         cliente = attrs.get('cliente')
         if cliente and not Cliente.objects.filter(pk=cliente.pk, activo=True).exists():
             raise serializers.ValidationError({'cliente': 'El cliente está inactivo.'})
@@ -132,7 +141,12 @@ class PedidoSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         detalles = validated_data.pop('detalles')
-        validated_data['registrado_por'] = self.context['request'].user
+        usuario = self.context['request'].user
+        # Un pedido "al paso" nace en la ruta de quien lo registra; si quedara
+        # sin repartidor no aparecería en su ruta ni podría entregarlo.
+        if getattr(usuario, 'rol', None) == User.Rol.REPARTIDOR:
+            validated_data['repartidor'] = usuario
+        validated_data['registrado_por'] = usuario
         pedido = Pedido.objects.create(**validated_data)
         for detalle in detalles:
             PedidoDetalle.objects.create(

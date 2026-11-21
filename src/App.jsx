@@ -531,14 +531,18 @@ export default function App() {
                 <RouteToday
                   orders={orders}
                   cierre={todayCierre}
+                  products={products}
+                  clients={clients}
                   loading={loading}
                   onSaveDelivery={handleSaveDelivery}
                   onFailDelivery={handleFailDelivery}
                   onReopen={handleReopen}
+                  onCreatePedido={handleCreatePedido}
                   onCreateCierre={handleCreateCierre}
                   onConciliarCierre={handleConciliarCierre}
                   canConciliar={role === ROLES.ADMIN}
                   puedeCrearCierre={role === ROLES.REPARTIDOR}
+                  puedeCrearPedido={role === ROLES.REPARTIDOR}
                   repartidorNombre={role === ROLES.REPARTIDOR ? sessionNombre : 'Vista del dueño'}
                   submitting={submitting}
                 />

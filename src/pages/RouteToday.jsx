@@ -8,6 +8,7 @@ import {
   MapPin,
   PackageCheck,
   PackageX,
+  Plus,
   Smartphone,
   Ticket,
   TriangleAlert,
@@ -18,6 +19,7 @@ import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { Tabs } from '../components/Tabs'
 import { DeliveryModal } from '../components/DeliveryModal'
+import { QuickOrderModal } from '../components/QuickOrderModal'
 import { DELIVERY_REASONS, FISE_VALOR } from '../lib/constantes'
 import { longDate, shortDate, startOfToday } from '../lib/dates'
 import { initials, money } from '../lib/format'
@@ -131,20 +133,25 @@ function Stat({ label, value, tone = 'default' }) {
 export function RouteToday({
   orders,
   cierre,
+  products = [],
+  clients = [],
   loading,
   submitting,
   canConciliar,
   puedeCrearCierre = false,
+  puedeCrearPedido = false,
   repartidorNombre = 'Luis Chávez',
   onSaveDelivery,
   onFailDelivery,
   onReopen,
+  onCreatePedido,
   onCreateCierre,
   onConciliarCierre,
 }) {
   const [filter, setFilter] = useState('pendiente')
   const [deliveryOrder, setDeliveryOrder] = useState(null)
   const [failingOrder, setFailingOrder] = useState(null)
+  const [quickOrderOpen, setQuickOrderOpen] = useState(false)
 
   const summary = useMemo(() => summarize(orders), [orders])
   const counts = useMemo(
@@ -183,6 +190,15 @@ export function RouteToday({
             <p className="mt-3 max-w-[52ch] text-sm leading-relaxed text-acero">
               Toca un pedido para registrar la entrega, el vacío y el pago. Todo queda listo para el cierre de caja.
             </p>
+            {puedeCrearPedido ? (
+              <button
+                type="button"
+                onClick={() => setQuickOrderOpen(true)}
+                className="btn-secondary mt-4 h-12 w-full text-sm sm:w-auto"
+              >
+                <Plus className="h-4 w-4" /> Pedido al paso
+              </button>
+            ) : null}
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-acero">
               <span className="inline-flex items-center gap-1.5">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-tinta text-[10px] font-bold text-hueso">
@@ -553,6 +569,16 @@ export function RouteToday({
             onFailDelivery(failingOrder.id, reason)
             setFailingOrder(null)
           }}
+        />
+      ) : null}
+
+      {quickOrderOpen ? (
+        <QuickOrderModal
+          products={products}
+          clients={clients}
+          submitting={submitting}
+          onClose={() => setQuickOrderOpen(false)}
+          onSave={onCreatePedido}
         />
       ) : null}
     </>
