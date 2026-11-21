@@ -171,7 +171,13 @@ def registrar_entrega(
 
 @transaction.atomic
 def generar_cierre(repartidor, fecha, efectivo_entregado=None, observacion=''):
-    """RN-20: resume las ventas del día; el dueño concilia después."""
+    """RN-20: resume las ventas del día; el dueño concilia después.
+
+    Los cobros se atribuyen a quien los registró (``Pago.registrado_por``) y a
+    la fecha del pago, no al repartidor de la venta ni a la fecha de la venta.
+    Así, un cobro posterior de fiado hecho por el dueño o secretaría no entra
+    en la caja del repartidor que hizo la venta original.
+    """
     from apps.ventas.models import Venta as VentaModel
 
     entregado = Decimal(efectivo_entregado) if efectivo_entregado is not None else None
@@ -181,7 +187,10 @@ def generar_cierre(repartidor, fecha, efectivo_entregado=None, observacion=''):
     ventas = VentaModel.objects.filter(repartidor=repartidor, fecha_hora__date=fecha).exclude(
         estado=VentaModel.Estado.ANULADA
     )
-    pagos = Pago.objects.filter(venta__in=ventas)
+    pagos = Pago.objects.filter(
+        registrado_por=repartidor,
+        fecha_hora__date=fecha,
+    ).exclude(venta__estado=Venta.Estado.ANULADA)
     total_efectivo = sum(
         (p.monto for p in pagos.filter(metodo=Pago.Metodo.EFECTIVO)), ZERO
     )
