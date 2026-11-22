@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import models, transaction
@@ -71,6 +72,25 @@ class Venta(models.Model):
     @property
     def total_pagado(self):
         return sum((pago.monto for pago in self.pagos.all()), Decimal('0.00'))
+
+    @property
+    def fecha_limite_pago(self):
+        """Fecha de compromiso o, si no se fijó, la venta + 7 días (RF-VEN-11)."""
+        if self.fecha_compromiso_pago:
+            return self.fecha_compromiso_pago
+        fecha_venta = timezone.localdate(self.fecha_hora) if self.fecha_hora else timezone.localdate()
+        return fecha_venta + timedelta(days=7)
+
+    @property
+    def dias_atraso(self):
+        """Días transcurridos desde la fecha límite; 0 si está pagada o anulada."""
+        if self.estado == self.Estado.ANULADA or self.saldo_pendiente <= Decimal('0.00'):
+            return 0
+        return max(0, (timezone.localdate() - self.fecha_limite_pago).days)
+
+    @property
+    def esta_vencida(self):
+        return self.dias_atraso > 0
 
     @transaction.atomic
     def recalcular(self):

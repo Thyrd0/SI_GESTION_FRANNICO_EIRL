@@ -5,6 +5,7 @@ import {
   Boxes,
   CalendarDays,
   ClipboardList,
+  HandCoins,
   LogOut,
   MoreHorizontal,
   PackageCheck,
@@ -29,6 +30,15 @@ const NAV = [
     icon: Route,
     group: 'Campo',
     roles: [ROLES.ADMIN, ROLES.REPARTIDOR],
+  },
+  {
+    path: '/ventas',
+    view: 'ventas',
+    label: 'Ventas y cobros',
+    short: 'Cobros',
+    icon: HandCoins,
+    group: 'Campo',
+    roles: [ROLES.ADMIN, ROLES.REPARTIDOR, ROLES.SECRETARIADO],
   },
   {
     path: '/pedidos',

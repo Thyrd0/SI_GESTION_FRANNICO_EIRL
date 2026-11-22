@@ -77,7 +77,8 @@ export function FiseInbox({ vales, onConciliate, submitting = false }) {
       <div className="mt-5 flex gap-3 rounded-[3px] border border-lpg/20 bg-lpg-soft/60 px-4 py-3 text-lpg-dark">
         <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
         <p className="text-xs leading-relaxed">
-          Marca un vale solo cuando el SMS de afiliación esté confirmado. El canje puede ocurrir unas horas después.
+          La bandeja lee únicamente pagos registrados con método FISE. Marca un vale solo cuando el SMS
+          de afiliación esté confirmado; el canje puede ocurrir unas horas después.
         </p>
       </div>
 
@@ -168,7 +169,21 @@ export function FiseInbox({ vales, onConciliate, submitting = false }) {
                             Marcar como conciliado
                           </button>
                         ) : (
-                          <span className="text-xs text-acero">SMS confirmado</span>
+                          <span className="inline-flex flex-col items-end gap-0.5 text-xs text-pino">
+                            <span className="inline-flex items-center gap-1 font-semibold">
+                              <Check className="h-3.5 w-3.5" /> Conciliado
+                            </span>
+                            {vale.conciliadoPor ? (
+                              <span className="text-[10px] font-normal text-acero">
+                                Por {vale.conciliadoPor}
+                              </span>
+                            ) : null}
+                            {vale.fechaConciliacion ? (
+                              <span className="text-[10px] font-normal text-acero">
+                                {shortDate(vale.fechaConciliacion)}
+                              </span>
+                            ) : null}
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -207,10 +222,16 @@ export function FiseInbox({ vales, onConciliate, submitting = false }) {
                         Marcar como conciliado
                       </button>
                     ) : (
-                      <p className="mt-3 flex items-center gap-1.5 text-xs text-pino">
-                        <Check className="h-3.5 w-3.5" />
-                        SMS confirmado
-                      </p>
+                      <div className="mt-3 text-xs text-pino">
+                        <p className="flex items-center gap-1.5 font-semibold">
+                          <Check className="h-3.5 w-3.5" />
+                          Conciliado
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-acero">
+                          {vale.conciliadoPor ? `Por ${vale.conciliadoPor}` : 'SMS confirmado'}
+                          {vale.fechaConciliacion ? ` · ${shortDate(vale.fechaConciliacion)}` : ''}
+                        </p>
+                      </div>
                     )}
                   </div>
                 </article>

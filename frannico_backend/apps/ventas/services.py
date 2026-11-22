@@ -166,6 +166,73 @@ def registrar_entrega(
 
 
 @transaction.atomic
+def registrar_pago(
+    venta_id,
+    usuario,
+    *,
+    metodo,
+    monto=None,
+    vales=0,
+    numero_operacion=None,
+    observacion='',
+):
+    """RF-VEN-03: registra un pago posterior sobre una venta fiada o parcial.
+
+    La fila de la venta se bloquea con ``select_for_update`` para que dos cobros
+    simultáneos no puedan superar el saldo. Se recalcula el saldo y el estado
+    dentro de la misma transacción (RN-05/RN-13/RN-19).
+
+    FISE se expresa como cantidad de vales de S/ 20.00 (RN-06) y nace
+    PENDIENTE de conciliación; la conciliación se hace después desde la
+    bandeja FISE, nunca al registrar el cobro.
+    """
+    venta = Venta.objects.select_for_update().get(pk=venta_id)
+
+    if venta.estado == Venta.Estado.ANULADA:
+        raise ValueError('No se puede registrar un pago sobre una venta anulada.')
+    if metodo not in Pago.Metodo.values:
+        raise ValueError('Método de pago inválido.')
+
+    try:
+        vales = int(vales or 0)
+    except (TypeError, ValueError):
+        raise ValueError('La cantidad de vales debe ser un número entero.')
+    if vales < 0:
+        raise ValueError('La cantidad de vales no puede ser negativa.')
+
+    if metodo == Pago.Metodo.FISE:
+        if vales < 1:
+            raise ValueError('Indica al menos un vale FISE.')
+        monto_pago = FISE_VALOR * vales
+    else:
+        if vales:
+            raise ValueError('Los vales solo aplican al método FISE.')
+        if monto is None:
+            raise ValueError('El monto del pago es obligatorio.')
+        monto_pago = Decimal(monto)
+        if monto_pago <= ZERO:
+            raise ValueError('El monto del pago debe ser mayor a cero.')
+
+    # Refresca total/saldo con los pagos ya existentes mientras la fila está bloqueada.
+    venta.recalcular()
+    if monto_pago > venta.saldo_pendiente:
+        raise ValueError(
+            f'El pago ({monto_pago}) supera el saldo pendiente ({venta.saldo_pendiente}).'
+        )
+
+    pago = Pago.objects.create(
+        venta=venta,
+        monto=monto_pago,
+        metodo=metodo,
+        numero_operacion=(numero_operacion or None) if metodo == Pago.Metodo.YAPE else None,
+        registrado_por=usuario,
+        observacion=observacion or None,
+    )
+    venta.recalcular()
+    return pago, venta
+
+
+@transaction.atomic
 def generar_cierre(repartidor, fecha, efectivo_entregado=None, observacion=''):
     """RN-20: resume las ventas del día; el dueño concilia después.
 

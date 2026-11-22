@@ -79,6 +79,27 @@ class PuedeConciliarFise(TieneUnoDeLosRoles):
     ROLES = (User.Rol.ADMIN,)
 
 
+class PuedeRegistrarPago(TieneUnoDeLosRoles):
+    """RF-VEN-03: cobros posteriores de fiados.
+
+    Los registra el dueño, el repartidor que cobra en campo o secretaría
+    cuando el cliente paga en oficina. El pago queda atribuido a quien lo
+    registra (``Pago.registrado_por``), no al repartidor de la venta original.
+    """
+
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR, User.Rol.SECRETARIADO)
+
+
+class PuedeVerEstadoCuenta(TieneUnoDeLosRoles):
+    """RF-VEN-07/HU-15: consulta del estado de cuenta del cliente.
+
+    El repartidor puede consultarlo (respuesta Q9), pero no modificar la
+    venta ni sus pagos desde esta vista.
+    """
+
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR, User.Rol.SECRETARIADO)
+
+
 class PuedeGestionarCierre(TieneUnoDeLosRoles):
     """RN-20: solo el repartidor registra el cierre; el dueño cuadra/concilia."""
 

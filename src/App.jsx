@@ -16,7 +16,7 @@ import {
   listMovimientos,
   listPrestamos,
 } from './api/inventario'
-import { conciliarPago, listPagosFise, listVentas } from './api/ventas'
+import { conciliarPago, listPagosFise, listVentas, registrarPago } from './api/ventas'
 import {
   asignarPedido,
   conciliarCierre,
@@ -36,6 +36,7 @@ import { Login } from './pages/Login'
 import { Pedidos } from './pages/Pedidos'
 import { Productos } from './pages/Productos'
 import { RouteToday } from './pages/RouteToday'
+import { VentasCobros } from './pages/VentasCobros'
 import { PanelInventario, GestionPrestamos, RegistrarPrestamo } from './pages/Inventario'
 import { isoDate, startOfToday } from './lib/dates'
 import { money } from './lib/format'
@@ -48,6 +49,7 @@ const VIEW_BY_PATH = {
   '/inventario': 'inventario',
   '/prestamos/gestion': 'gestion-prestamos',
   '/fise': 'fise',
+  '/ventas': 'ventas',
   '/clientes': 'clientes',
   '/productos': 'productos',
   '/carga-inicial': 'carga-inicial',
@@ -60,6 +62,7 @@ const PAGE_TITLES = {
   inventario: 'Panel de inventario',
   'gestion-prestamos': 'Gestión de préstamos',
   fise: 'Bandeja de vales FISE',
+  ventas: 'Ventas y cobros',
   clientes: 'Clientes',
   productos: 'Maestro de productos',
   'carga-inicial': 'Carga inicial',
@@ -186,7 +189,11 @@ function normalizePagosFise(list, ventas) {
       fecha: datePart(pago.fecha_hora),
       venta: `V-${pago.venta_id ?? pago.venta}`,
       monto: num(pago.monto),
+      metodo: pago.metodo,
       estado: pago.estado_conciliacion === 'CONCILIADO' ? 'conciliado' : 'pendiente',
+      fechaConciliacion: datePart(pago.fecha_conciliacion),
+      conciliadoPor: pago.conciliado_por_nombre || '',
+      registradoPor: pago.registrado_por_nombre || '',
     }
   })
 }
@@ -481,6 +488,16 @@ export default function App() {
     await runAction(() => conciliarPago(valeId), 'Vale FISE conciliado con el SMS del dueño.')
   }
 
+  async function handleRegistrarPago(ventaId, payload) {
+    return runAction(
+      () => registrarPago(ventaId, payload),
+      (response) =>
+        `Pago de ${money(response?.pago?.monto)} registrado. Saldo actual: ${money(
+          response?.venta?.saldo_pendiente,
+        )}.`,
+    )
+  }
+
   async function handleCreateCierre() {
     await runAction(
       () => createCierre({ fecha: isoDate(startOfToday()) }),
@@ -620,6 +637,19 @@ export default function App() {
             element={
               <ProtectedRoute roles={[ROLES.ADMIN]}>
                 <FiseInbox vales={vales} onConciliate={handleConciliate} submitting={submitting} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ventas"
+            element={
+              <ProtectedRoute roles={[ROLES.ADMIN, ROLES.REPARTIDOR, ROLES.SECRETARIADO]}>
+                <VentasCobros
+                  repartidores={repartidores}
+                  submitting={submitting}
+                  role={role}
+                  onRegistrarPago={handleRegistrarPago}
+                />
               </ProtectedRoute>
             }
           />
