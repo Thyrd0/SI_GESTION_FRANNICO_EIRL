@@ -38,12 +38,12 @@ class PagoSerializer(serializers.ModelSerializer):
             'id', 'venta', 'venta_id', 'monto', 'metodo', 'metodo_display',
             'fecha_hora', 'numero_operacion', 'estado_conciliacion',
             'conciliacion_display', 'registrado_por_nombre', 'fecha_conciliacion',
-            'conciliado_por', 'conciliado_por_nombre', 'observacion',
+            'conciliado_por', 'conciliado_por_nombre', 'observacion', 'client_uuid',
         ]
         read_only_fields = [
             'id', 'fecha_hora', 'estado_conciliacion', 'conciliacion_display',
             'registrado_por_nombre', 'fecha_conciliacion', 'conciliado_por',
-            'conciliado_por_nombre',
+            'conciliado_por_nombre', 'client_uuid',
         ]
 
     def get_registrado_por_nombre(self, obj):
@@ -62,6 +62,7 @@ class RegistrarPagoSerializer(serializers.Serializer):
 
     - Efectivo/Yape: ``monto`` obligatorio y positivo.
     - FISE: ``vales`` (cantidad de vales de S/ 20.00) y sin ``monto``.
+    - ``client_uuid``: llave de idempotencia generada al abrir el modal de cobro.
     La validación contra el saldo real se hace en el servicio, con la venta
     bloqueada con ``select_for_update``.
     """
@@ -82,6 +83,9 @@ class RegistrarPagoSerializer(serializers.Serializer):
     )
     numero_operacion = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     observacion = serializers.CharField(required=False, allow_blank=True, default='')
+    client_uuid = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=64
+    )
 
     def validate(self, attrs):
         metodo = attrs['metodo']

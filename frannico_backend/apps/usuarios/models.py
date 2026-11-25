@@ -9,14 +9,14 @@ class User(AbstractUser):
     - REPARTIDOR: Repartidor que opera en ruta móvil.
     - ALMACEN: Encargado de almacén / patio de balones.
     - CHOFER: Chofer de camión; registra traslados hacia/desde planta (RN-11).
-    - SECRETARIADO: Recepciona pedidos por llamada/WhatsApp (respuesta Q4).
+    - SECRETARIA: Recepciona pedidos por llamada/WhatsApp (respuesta Q4).
     """
     class Rol(models.TextChoices):
         ADMIN = 'ADMIN', 'Administrador'
         REPARTIDOR = 'REPARTIDOR', 'Repartidor'
         ALMACEN = 'ALMACEN', 'Encargado de Almacén'
         CHOFER = 'CHOFER', 'Chofer de camión'
-        SECRETARIADO = 'SECRETARIADO', 'Secretariado'
+        SECRETARIA = 'SECRETARIA', 'Secretaría'
 
     rol = models.CharField(
         max_length=20,

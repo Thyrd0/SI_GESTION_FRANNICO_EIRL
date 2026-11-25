@@ -38,7 +38,7 @@ const NAV = [
     short: 'Cobros',
     icon: HandCoins,
     group: 'Campo',
-    roles: [ROLES.ADMIN, ROLES.REPARTIDOR, ROLES.SECRETARIADO],
+    roles: [ROLES.ADMIN, ROLES.REPARTIDOR],
   },
   {
     path: '/pedidos',
@@ -47,7 +47,7 @@ const NAV = [
     short: 'Pedidos',
     icon: ClipboardList,
     group: 'Oficina',
-    roles: [ROLES.ADMIN, ROLES.SECRETARIADO],
+    roles: [ROLES.ADMIN, ROLES.SECRETARIA],
   },
   {
     path: '/prestamos',

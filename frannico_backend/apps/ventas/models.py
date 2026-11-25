@@ -185,6 +185,9 @@ class Pago(models.Model):
         related_name='pagos_conciliados',
     )
     observacion = models.TextField(blank=True, null=True)
+    client_uuid = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, verbose_name='UUID de idempotencia'
+    )
 
     class Meta:
         verbose_name = 'Pago'

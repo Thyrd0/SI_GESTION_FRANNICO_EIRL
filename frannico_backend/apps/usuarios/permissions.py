@@ -58,13 +58,13 @@ class PuedeDevolverPrestamo(TieneUnoDeLosRoles):
 class PuedeRegistrarPedido(TieneUnoDeLosRoles):
     """RF-REP-01 / respuesta Q4: pedidos los registran dueño, secretaría y repartidor."""
 
-    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIADO, User.Rol.REPARTIDOR)
+    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIA, User.Rol.REPARTIDOR)
 
 
 class PuedeAsignarPedido(TieneUnoDeLosRoles):
     """RF-REP-02: la asignación de la ruta la hace dueño o secretaría."""
 
-    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIADO)
+    ROLES = (User.Rol.ADMIN, User.Rol.SECRETARIA)
 
 
 class PuedeRegistrarVenta(TieneUnoDeLosRoles):
@@ -82,12 +82,12 @@ class PuedeConciliarFise(TieneUnoDeLosRoles):
 class PuedeRegistrarPago(TieneUnoDeLosRoles):
     """RF-VEN-03: cobros posteriores de fiados.
 
-    Los registra el dueño, el repartidor que cobra en campo o secretaría
-    cuando el cliente paga en oficina. El pago queda atribuido a quien lo
-    registra (``Pago.registrado_por``), no al repartidor de la venta original.
+    Los registra el dueño o el repartidor que cobra en campo. El pago queda
+    atribuido a quien lo registra (``Pago.registrado_por``), no al repartidor
+    de la venta original.
     """
 
-    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR, User.Rol.SECRETARIADO)
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR)
 
 
 class PuedeVerEstadoCuenta(TieneUnoDeLosRoles):
@@ -97,7 +97,7 @@ class PuedeVerEstadoCuenta(TieneUnoDeLosRoles):
     venta ni sus pagos desde esta vista.
     """
 
-    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR, User.Rol.SECRETARIADO)
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR)
 
 
 class PuedeGestionarCierre(TieneUnoDeLosRoles):

@@ -4,19 +4,7 @@ import { Modal } from './Modal'
 import { Badge } from './Badge'
 import { FISE_VALOR } from '../lib/constantes'
 import { money, moneyInput, parseMoney, saleState } from '../lib/format'
-
-// randomUUID solo existe en contextos seguros; en celulares por HTTP caemos a getRandomValues.
-function nuevoClientUuid() {
-  if (typeof crypto === 'undefined') {
-    return `entrega-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  }
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
+import { nuevoClientUuid } from '../lib/ids'
 
 function MoneyField({ id, label, icon: Icon, value, onChange, onExact, exactLabel = 'Exacto' }) {
   return (

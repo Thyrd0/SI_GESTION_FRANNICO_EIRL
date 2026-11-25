@@ -43,13 +43,13 @@ class CobranzaPagination(PageNumberPagination):
 def _solo_propios(qs, usuario):
     """RF-SEG-02: el repartidor solo ve sus ventas/cobros.
 
-    El dueño y secretaría ven todo. Almacén y chofer no participan del flujo
+    El dueño ve todo. Almacén, chofer y secretaría no participan del flujo
     de ventas/cobros, por lo que no reciben resultados.
     """
     rol = getattr(usuario, 'rol', None)
     if rol == User.Rol.REPARTIDOR:
         return qs.filter(repartidor=usuario)
-    if rol in (User.Rol.ADMIN, User.Rol.SECRETARIADO):
+    if rol == User.Rol.ADMIN:
         return qs
     return qs.none()
 
@@ -59,18 +59,27 @@ def _pagos_propios(qs, usuario):
     rol = getattr(usuario, 'rol', None)
     if rol == User.Rol.REPARTIDOR:
         return qs.filter(Q(venta__repartidor=usuario) | Q(registrado_por=usuario))
-    if rol in (User.Rol.ADMIN, User.Rol.SECRETARIADO):
+    if rol == User.Rol.ADMIN:
         return qs
     return qs.none()
 
 
 def _registrar_pago_response(request, venta_id):
-    """Valida y ejecuta un cobro posterior; compartido por las dos rutas."""
+    """Valida y ejecuta un cobro posterior; compartido por las dos rutas.
+
+    La venta se busca con el filtro de visibilidad del usuario, no directo por
+    PK: así un repartidor no puede cobrar una venta ajena adivinando su id.
+    """
     serializer = RegistrarPagoSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     try:
-        pago, venta = registrar_pago(
-            venta_id=venta_id,
+        venta_visible = _solo_propios(Venta.objects.all(), request.user).get(pk=venta_id)
+    except (Venta.DoesNotExist, TypeError, ValueError):
+        return Response({'error': 'La venta no existe.'}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        pagos, venta = registrar_pago(
+            venta_id=venta_visible.id,
             usuario=request.user,
             **serializer.validated_data,
         )
@@ -81,7 +90,11 @@ def _registrar_pago_response(request, venta_id):
             return Response({'error': 'La venta no existe.'}, status=status.HTTP_404_NOT_FOUND)
         return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(
-        {'pago': PagoSerializer(pago).data, 'venta': VentaSerializer(venta).data},
+        {
+            'pago': PagoSerializer(pagos[0]).data,
+            'pagos': PagoSerializer(pagos, many=True).data,
+            'venta': VentaSerializer(venta).data,
+        },
         status=status.HTTP_201_CREATED,
     )
 

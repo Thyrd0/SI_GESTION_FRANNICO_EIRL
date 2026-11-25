@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.clientes.services import obtener_o_crear_casual
@@ -175,6 +175,7 @@ def registrar_pago(
     vales=0,
     numero_operacion=None,
     observacion='',
+    client_uuid=None,
 ):
     """RF-VEN-03: registra un pago posterior sobre una venta fiada o parcial.
 
@@ -182,11 +183,29 @@ def registrar_pago(
     simultáneos no puedan superar el saldo. Se recalcula el saldo y el estado
     dentro de la misma transacción (RN-05/RN-13/RN-19).
 
+    Idempotencia ante doble toque: un reintento con el mismo ``client_uuid``
+    devuelve el pago ya creado en vez de registrar otro. ``select_for_update``
+    serializa las solicitudes, pero no las deduplica; el índice único de
+    ``Pago.client_uuid`` y esta comprobación (después de tomar el bloqueo) sí.
+
     FISE se expresa como cantidad de vales de S/ 20.00 (RN-06) y nace
     PENDIENTE de conciliación; la conciliación se hace después desde la
-    bandeja FISE, nunca al registrar el cobro.
+    bandeja FISE, nunca al registrar el cobro. Cada vale se guarda como un
+    ``Pago`` independiente porque la bandeja los concilia uno por uno.
+
+    Devuelve ``(pagos, venta)``: la lista de pagos creados (uno por vale en
+    FISE, o uno solo para efectivo/Yape) y la venta recalculada.
     """
     venta = Venta.objects.select_for_update().get(pk=venta_id)
+    client_uuid = (client_uuid or '').strip() or None
+
+    # Segunda solicitud del mismo modal: la primera ya confirmó y dejó el pago.
+    if client_uuid:
+        existente = Pago.objects.filter(client_uuid=client_uuid).first()
+        if existente:
+            if existente.venta_id != venta.id:
+                raise ValueError('El client_uuid ya fue usado en otro cobro.')
+            return [existente], venta
 
     if venta.estado == Venta.Estado.ANULADA:
         raise ValueError('No se puede registrar un pago sobre una venta anulada.')
@@ -203,7 +222,7 @@ def registrar_pago(
     if metodo == Pago.Metodo.FISE:
         if vales < 1:
             raise ValueError('Indica al menos un vale FISE.')
-        monto_pago = FISE_VALOR * vales
+        importes = [FISE_VALOR] * vales
     else:
         if vales:
             raise ValueError('Los vales solo aplican al método FISE.')
@@ -212,24 +231,45 @@ def registrar_pago(
         monto_pago = Decimal(monto)
         if monto_pago <= ZERO:
             raise ValueError('El monto del pago debe ser mayor a cero.')
+        importes = [monto_pago]
 
     # Refresca total/saldo con los pagos ya existentes mientras la fila está bloqueada.
     venta.recalcular()
-    if monto_pago > venta.saldo_pendiente:
+    total_pago = sum(importes, ZERO)
+    if total_pago > venta.saldo_pendiente:
         raise ValueError(
-            f'El pago ({monto_pago}) supera el saldo pendiente ({venta.saldo_pendiente}).'
+            f'El pago ({total_pago}) supera el saldo pendiente ({venta.saldo_pendiente}).'
         )
 
-    pago = Pago.objects.create(
-        venta=venta,
-        monto=monto_pago,
-        metodo=metodo,
-        numero_operacion=(numero_operacion or None) if metodo == Pago.Metodo.YAPE else None,
-        registrado_por=usuario,
-        observacion=observacion or None,
-    )
+    try:
+        # El savepoint permite recuperarse de una colisión del índice único sin
+        # romper la transacción externa (mismo patrón que ``registrar_entrega``).
+        with transaction.atomic():
+            pagos = [
+                Pago.objects.create(
+                    venta=venta,
+                    monto=importe,
+                    metodo=metodo,
+                    numero_operacion=(numero_operacion or None) if metodo == Pago.Metodo.YAPE else None,
+                    registrado_por=usuario,
+                    observacion=observacion or None,
+                    # Solo el primer pago carga la llave para detectar reintentos;
+                    # el resto de vales se crea junto a él dentro de la transacción.
+                    client_uuid=client_uuid if indice == 0 else None,
+                )
+                for indice, importe in enumerate(importes)
+            ]
+    except IntegrityError:
+        if not client_uuid:
+            raise
+        pago = Pago.objects.filter(client_uuid=client_uuid).first()
+        if pago is None:
+            raise
+        if pago.venta_id != venta.id:
+            raise ValueError('El client_uuid ya fue usado en otro cobro.')
+        return [pago], venta
     venta.recalcular()
-    return pago, venta
+    return pagos, venta
 
 
 @transaction.atomic

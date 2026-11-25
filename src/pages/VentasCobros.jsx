@@ -22,6 +22,7 @@ import { fetchEstadoCuenta, fetchResumenCobranza, listVentas } from '../api/vent
 import { FISE_VALOR } from '../lib/constantes'
 import { longDate, shortDate, startOfToday, timeLabel } from '../lib/dates'
 import { money, moneyInput, parseMoney } from '../lib/format'
+import { nuevoClientUuid } from '../lib/ids'
 import { ROLES } from '../lib/roles'
 
 const ESTADOS = [
@@ -168,7 +169,9 @@ function PagoModal({ venta, onClose, onSave, submitting = false }) {
   const [numeroOperacion, setNumeroOperacion] = useState('')
   const [observacion, setObservacion] = useState('')
   const [error, setError] = useState('')
+  const [clientUuid] = useState(nuevoClientUuid) // se genera al abrir el modal y se reutiliza en cada reintento
   const [saving, setSaving] = useState(false)
+  const enviandoRef = useRef(false)
 
   const saldo = Number(venta.saldo.toFixed(2))
   const maxVales = Math.max(0, Math.floor(saldo / FISE_VALOR))
@@ -186,10 +189,12 @@ function PagoModal({ venta, onClose, onSave, submitting = false }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (!valido || saving) return
+    if (!valido || saving || enviandoRef.current) return
+    enviandoRef.current = true
     setSaving(true)
     setError('')
     const payload = {
+      client_uuid: clientUuid,
       metodo,
       ...(metodo === 'FISE' ? { vales } : { monto: montoPago }),
       ...(metodo === 'YAPE' && numeroOperacion.trim()
@@ -197,13 +202,17 @@ function PagoModal({ venta, onClose, onSave, submitting = false }) {
         : {}),
       ...(observacion.trim() ? { observacion: observacion.trim() } : {}),
     }
-    const data = await onSave(payload)
-    if (data) {
-      onClose()
-    } else {
-      setError('No se pudo registrar el pago. Revisa el saldo y el mensaje del sistema.')
+    try {
+      const data = await onSave(payload)
+      if (data) {
+        onClose()
+      } else {
+        setError('No se pudo registrar el pago. Revisa el saldo y el mensaje del sistema.')
+      }
+    } finally {
+      setSaving(false)
+      enviandoRef.current = false
     }
-    setSaving(false)
   }
 
   const busy = submitting || saving
@@ -669,7 +678,7 @@ function CuentaCliente({ cuenta, loading, canPay, onPagar, onClose }) {
 }
 
 export function VentasCobros({ repartidores = [], submitting = false, role, onRegistrarPago }) {
-  const canPay = [ROLES.ADMIN, ROLES.REPARTIDOR, ROLES.SECRETARIADO].includes(role)
+  const canPay = [ROLES.ADMIN, ROLES.REPARTIDOR].includes(role)
   const [ventas, setVentas] = useState([])
   const [resumen, setResumen] = useState(null)
   const [loading, setLoading] = useState(true)

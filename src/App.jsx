@@ -491,10 +491,13 @@ export default function App() {
   async function handleRegistrarPago(ventaId, payload) {
     return runAction(
       () => registrarPago(ventaId, payload),
-      (response) =>
-        `Pago de ${money(response?.pago?.monto)} registrado. Saldo actual: ${money(
+      (response) => {
+        const pagos = response?.pagos ?? (response?.pago ? [response.pago] : [])
+        const total = pagos.reduce((sum, pago) => sum + Number(pago.monto || 0), 0)
+        return `Pago de ${money(total)} registrado. Saldo actual: ${money(
           response?.venta?.saldo_pendiente,
-        )}.`,
+        )}.`
+      },
     )
   }
 
@@ -569,7 +572,7 @@ export default function App() {
           <Route
             path="/pedidos"
             element={
-              <ProtectedRoute roles={[ROLES.ADMIN, ROLES.SECRETARIADO]}>
+              <ProtectedRoute roles={[ROLES.ADMIN, ROLES.SECRETARIA]}>
                 <Pedidos
                   orders={allOrders}
                   clients={clients}
@@ -581,7 +584,7 @@ export default function App() {
                   onCreate={handleCreatePedido}
                   onAssign={handleAsignarPedido}
                   onCreateClient={handleCreateClient}
-                  canAssign={[ROLES.ADMIN, ROLES.SECRETARIADO].includes(role)}
+                  canAssign={[ROLES.ADMIN, ROLES.SECRETARIA].includes(role)}
                 />
               </ProtectedRoute>
             }
@@ -643,7 +646,7 @@ export default function App() {
           <Route
             path="/ventas"
             element={
-              <ProtectedRoute roles={[ROLES.ADMIN, ROLES.REPARTIDOR, ROLES.SECRETARIADO]}>
+              <ProtectedRoute roles={[ROLES.ADMIN, ROLES.REPARTIDOR]}>
                 <VentasCobros
                   repartidores={repartidores}
                   submitting={submitting}

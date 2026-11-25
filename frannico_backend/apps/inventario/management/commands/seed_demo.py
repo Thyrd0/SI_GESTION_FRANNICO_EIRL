@@ -45,7 +45,7 @@ class Command(BaseCommand):
             defaults={
                 'first_name': 'María',
                 'last_name': 'Soto',
-                'rol': User.Rol.SECRETARIADO,
+                'rol': User.Rol.SECRETARIA,
                 'telefono': '900 000 003',
             },
         )

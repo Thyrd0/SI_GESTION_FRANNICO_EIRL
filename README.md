@@ -6,11 +6,11 @@ El proyecto tiene un backend Django conectado para autenticación, maestros, car
 
 ## Funcionalidades conectadas al backend
 
-- **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN` (dueño), `REPARTIDOR`, `ALMACEN`, `CHOFER` (RN-11) y `SECRETARIADO` (pedidos).
+- **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN` (dueño), `REPARTIDOR`, `ALMACEN`, `CHOFER` (RN-11) y `SECRETARIA` (pedidos).
 - **Pedidos y asignación:** alta de pedidos con cliente rápido, zona o dirección libre, productos y asignación de repartidor (`/pedidos`).
 - **Ruta de hoy:** pedidos asignados al repartidor, entrega con vacío, pago mixto (efectivo, Yape, vales FISE), no entrega con motivo y cierre de caja del repartidor.
-- **Ventas y cobros:** la entrega genera `Venta`, `DetalleVenta` y `Pagos` de forma atómica; saldo, estado e inventario se recalculan en el backend. Préstamo sin vacío se crea junto con la venta sin descontar llenos dos veces (RN-17).
-- **FISE:** vales de S/ 20 registrados como pendientes y conciliados por el dueño desde la bandeja.
+- **Ventas y cobros:** la entrega genera `Venta`, `DetalleVenta` y `Pagos` de forma atómica; saldo, estado e inventario se recalculan en el backend. Préstamo sin vacío se crea junto con la venta sin descontar llenos dos veces (RN-17). Los cobros posteriores usan `Pago.client_uuid` para que un doble toque no registre el pago dos veces.
+- **FISE:** cada vale de S/ 20 se registra como un `Pago` independiente, pendiente de conciliación, y el dueño los concilia uno por uno desde la bandeja.
 - **Préstamos:** alta manual, préstamo heredado de una entrega, devolución con otra marca del mismo tamaño (RN-16) y alerta de vencimiento.
 - **Inventario:** llenos, vacíos y prestados calculados por movimientos; entradas/salidas, ajustes e histórico de precios.
 - **Carga inicial:** registro único de stock, préstamos vigentes y deudas heredadas como ventas fiadas de saldo inicial (solo `ADMIN`). El guard se consulta al entrar a la pantalla.
@@ -86,7 +86,7 @@ Usuarios de prueba creados por `seed_inventario`:
 | `admin` | `admin123` | Administrador |
 | `luis.chavez` | `repartidor123` | Repartidor |
 | `marco.ruiz` | `almacen123` | Encargado de almacén |
-| `secretaria.demo` | `secretaria123` | Secretariado (creado por `seed_demo`) |
+| `secretaria.demo` | `secretaria123` | Secretaría (creado por `seed_demo`) |
 | `chofer.demo` | `chofer123` | Chofer (creado por `seed_demo`) |
 
 `seed_demo` requiere que `seed_inventario` ya haya creado `admin` y `luis.chavez`. Carga zonas, clientes, pedidos, ventas, pagos FISE, préstamos y un cierre ficticios; es idempotente por día y no debe ejecutarse sobre datos reales.
@@ -95,7 +95,7 @@ Usuarios de prueba creados por `seed_inventario`:
 
 Las rutas del frontend y los endpoints coinciden con esta matriz. Las acciones no listadas se rechazan en el backend (401/403; 405 si el método no existe).
 
-| Acción | ADMIN | REPARTIDOR | ALMACEN | CHOFER | SECRETARIADO |
+| Acción | ADMIN | REPARTIDOR | ALMACEN | CHOFER | SECRETARIA |
 | --- | --- | --- | --- | --- | --- |
 | Ver stock, productos, clientes, histórico de precios | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Crear/editar productos y clientes | ✓ | — | ✓ | — | — |
@@ -104,10 +104,11 @@ Las rutas del frontend y los endpoints coinciden con esta matriz. Las acciones n
 | Crear movimientos | ✓ | — | ✓ | ✓ (RN-11) | — |
 | Leer préstamos | ✓ | solo los suyos | ✓ | ✓ | ✓ |
 | Crear préstamos | ✓ | ✓ | — | — | — |
-| Devolver préstamos | ✓ | ✓ | ✓ | ✓\* | ✓ |
+| Devolver préstamos | ✓ | ✓ | ✓ | ✓\* | — |
 | Registrar pedidos | ✓ | ✓ | — | — | ✓ |
 | Asignar pedidos | ✓ | — | — | — | ✓ |
 | Entregar / no entregar / reabrir pedidos | ✓ | ✓ | — | — | — |
+| Registrar cobros posteriores (fiado/FISE) | ✓ | ✓ | — | — | — |
 | Registrar cierre de caja | — | ✓ | — | — | — |
 | Conciliar cierre | ✓ | — | — | — | — |
 | Conciliar vales FISE | ✓ | — | — | — | — |

@@ -4,7 +4,7 @@ export const ROLES = {
   REPARTIDOR: 'REPARTIDOR',
   ALMACEN: 'ALMACEN',
   CHOFER: 'CHOFER',
-  SECRETARIADO: 'SECRETARIADO',
+  SECRETARIA: 'SECRETARIA',
 }
 
 export const ROLE_LABELS = {
@@ -12,7 +12,7 @@ export const ROLE_LABELS = {
   [ROLES.REPARTIDOR]: 'Repartidor',
   [ROLES.ALMACEN]: 'Encargado de almacén',
   [ROLES.CHOFER]: 'Chofer de camión',
-  [ROLES.SECRETARIADO]: 'Secretariado',
+  [ROLES.SECRETARIA]: 'Secretaría',
 }
 
 // Página de entrada según el rol: el dueño y el repartidor arrancan en ruta;
@@ -22,5 +22,5 @@ export const HOME_BY_ROLE = {
   [ROLES.REPARTIDOR]: '/ruta',
   [ROLES.ALMACEN]: '/inventario',
   [ROLES.CHOFER]: '/inventario',
-  [ROLES.SECRETARIADO]: '/pedidos',
+  [ROLES.SECRETARIA]: '/pedidos',
 }
