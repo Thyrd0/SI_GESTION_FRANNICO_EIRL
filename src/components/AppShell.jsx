@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ClipboardList,
   HandCoins,
+  LayoutDashboard,
   LogOut,
   MoreHorizontal,
   PackageCheck,
@@ -22,6 +23,15 @@ import { longDate, startOfToday } from '../lib/dates'
 import { ROLES, ROLE_LABELS } from '../lib/roles'
 
 const NAV = [
+  {
+    path: '/dashboard',
+    view: 'dashboard',
+    label: 'Dashboard',
+    short: 'Panel',
+    icon: LayoutDashboard,
+    group: 'General',
+    roles: [ROLES.ADMIN],
+  },
   {
     path: '/ruta',
     view: 'ruta',
@@ -203,8 +213,13 @@ export function AppShell({ children }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Navegación principal">
-          {renderGroup('Campo', allowedItems.filter((item) => item.group === 'Campo'))}
-          <div className="pt-4">{renderGroup('Oficina', allowedItems.filter((item) => item.group === 'Oficina'))}</div>
+          {['General', 'Campo', 'Oficina']
+            .filter((group) => allowedItems.some((item) => item.group === group))
+            .map((group, index) => (
+              <div key={group} className={index > 0 ? 'pt-4' : undefined}>
+                {renderGroup(group, allowedItems.filter((item) => item.group === group))}
+              </div>
+            ))}
         </nav>
 
         <div className="border-t border-linea p-4">

@@ -15,10 +15,10 @@ export const ROLE_LABELS = {
   [ROLES.SECRETARIA]: 'Secretaría',
 }
 
-// Página de entrada según el rol: el dueño y el repartidor arrancan en ruta;
-// almacén y chofer arrancan donde registran movimientos de balones.
+// Página de entrada según el rol: el dueño arranca en su dashboard de alertas;
+// el repartidor en la ruta y almacén/chofer donde registran movimientos.
 export const HOME_BY_ROLE = {
-  [ROLES.ADMIN]: '/ruta',
+  [ROLES.ADMIN]: '/dashboard',
   [ROLES.REPARTIDOR]: '/ruta',
   [ROLES.ALMACEN]: '/inventario',
   [ROLES.CHOFER]: '/inventario',

@@ -31,6 +31,7 @@ import {
 } from './api/reparto'
 import { CargaInicial } from './pages/CargaInicial'
 import { Clientes } from './pages/Clientes'
+import { Dashboard } from './pages/Dashboard'
 import { FiseInbox } from './pages/FiseInbox'
 import { Login } from './pages/Login'
 import { Pedidos } from './pages/Pedidos'
@@ -43,6 +44,7 @@ import { money } from './lib/format'
 import { HOME_BY_ROLE, ROLES } from './lib/roles'
 
 const VIEW_BY_PATH = {
+  '/dashboard': 'dashboard',
   '/ruta': 'ruta',
   '/pedidos': 'pedidos',
   '/prestamos': 'prestamo',
@@ -56,6 +58,7 @@ const VIEW_BY_PATH = {
 }
 
 const PAGE_TITLES = {
+  dashboard: 'Dashboard',
   ruta: 'Mi ruta de hoy',
   pedidos: 'Pedidos y asignación',
   prestamo: 'Registrar préstamo',
@@ -171,7 +174,13 @@ function normalizeVentas(list) {
     estado: item.estado,
     estadoLabel: VENTA_ESTADO[item.estado] || item.estado_display,
     total: num(item.total),
+    pagado: num(item.total_pagado),
     saldo: num(item.saldo_pendiente),
+    repartidor: item.repartidor_nombre || 'No asignado',
+    compromiso: datePart(item.fecha_compromiso_pago),
+    fechaLimite: datePart(item.fecha_limite_pago),
+    diasAtraso: num(item.dias_atraso),
+    estaVencida: Boolean(item.esta_vencida),
     pagos: item.pagos || [],
     esSaldoInicial: Boolean(item.es_saldo_inicial),
     fecha: datePart(item.fecha_hora),
@@ -544,6 +553,23 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
           <Route path="/" element={<HomeRedirect />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute roles={[ROLES.ADMIN]}>
+                <Dashboard
+                  products={products}
+                  loans={loans}
+                  sales={sales}
+                  orders={allOrders}
+                  vales={vales}
+                  cierres={cierres}
+                  loading={loading}
+                  onRefresh={loadData}
+                />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/ruta"
             element={

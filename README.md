@@ -7,6 +7,7 @@ El proyecto tiene un backend Django conectado para autenticación, maestros, car
 ## Funcionalidades conectadas al backend
 
 - **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN` (dueño), `REPARTIDOR`, `ALMACEN`, `CHOFER` (RN-11) y `SECRETARIA` (pedidos).
+- **Dashboard del dueño (`/dashboard`):** pantalla exclusiva de `ADMIN` y página de entrada del rol. Reúne préstamos y fiados vencidos, pedidos no entregados, stock bajo (RN-21) y accesos a las conciliaciones FISE y de caja pendientes. Incluye gráficos interactivos de cobranza, estados de pedido y existencias por producto; permiten filtrar las alertas y respetan `prefers-reduced-motion`.
 - **Pedidos y asignación:** alta de pedidos con cliente rápido, zona o dirección libre, productos y asignación de repartidor (`/pedidos`).
 - **Ruta de hoy:** pedidos asignados al repartidor, entrega con vacío, pago mixto (efectivo, Yape, vales FISE), no entrega con motivo y cierre de caja del repartidor.
 - **Ventas y cobros:** la entrega genera `Venta`, `DetalleVenta` y `Pagos` de forma atómica; saldo, estado e inventario se recalculan en el backend. Préstamo sin vacío se crea junto con la venta sin descontar llenos dos veces (RN-17). Los cobros posteriores usan `Pago.client_uuid` para que un doble toque no registre el pago dos veces.

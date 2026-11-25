@@ -51,7 +51,7 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 | F1 | Levantamiento y diagnóstico | 1–2 | ✅ hecha |
 | F2 | Requerimientos | 2–4 | ✅ v1.0 (con brechas, §11.6) |
 | F3 | Arquitectura y modelo de datos | 4–6 | ✅ v1.0 (ajustes 🔶 en §12) |
-| F4 | Interfaces / prototipos | 5–6 | 🟡 10 pantallas conectadas a la API; faltan dashboard del dueño, administración de usuarios, estado de cuenta y reportes |
+| F4 | Interfaces / prototipos | 5–6 | 🟡 11 pantallas conectadas a la API (incluye dashboard del dueño, ventas/cobros y estado de cuenta); faltan administración de usuarios y reportes |
 | F5 | Productos + inventario | 6–8 | 🟢 backend y frontend conectados: stock, movimientos, préstamos y carga inicial |
 | F6 | Ventas, pagos parciales, fiado, FISE | 8–10 | 🟢 implementado en entrega: venta, pagos mixtos, saldo y conciliación FISE. Faltan pagos posteriores y estado de cuenta |
 | F7 | Reparto (zonas diarias, ruta, cierre de caja) | 10–12 | 🟢 pedidos, asignación, ruta, no entrega y cierre implementados; falta mostrar préstamos a recuperar en la ruta |
@@ -319,6 +319,7 @@ Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva com
 
 | Ruta | Archivo | Roles | Estado |
 |---|---|---|---|
+| `/dashboard` | `Dashboard.jsx` | ADMIN | 🟢 alertas de préstamos/fiados vencidos, pedidos no entregados, stock bajo (RN-21), conciliaciones y gráficos interactivos de cobranza/pedidos/stock; deriva los datos ya cargados por `App.jsx` |
 | `/login` | `Login.jsx` | público | 🟢 API; sin credenciales de prueba en pantalla |
 | `/clientes` | `Clientes.jsx` | ADMIN, ALMACEN | 🟢 API: búsqueda (debounce), alta, edición, activar/desactivar |
 | `/productos` | `Productos.jsx` | ADMIN, ALMACEN | 🟢 API: alta/edición, cambio de precio con historial, actualización masiva (RNF-09), stock calculado |
@@ -330,7 +331,7 @@ Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva com
 | `/inventario` | `Inventario/PanelInventario.jsx` | ADMIN, ALMACEN, CHOFER | 🟢 API: stock calculado, movimientos, ajustes e histórico de precios; chofer sin edición de precios |
 | `/fise` | `FiseInbox.jsx` | ADMIN | 🟢 API: bandeja de vales pendientes/conciliados y conciliación por el dueño |
 
-**Acceso y redirección por rol:** `HOME_BY_ROLE` (en `src/lib/roles.js`) deriva ADMIN/REPARTIDOR → `/ruta`, ALMACEN/CHOFER → `/inventario` y SECRETARIA → `/pedidos`, tanto al entrar a `/` como al intentar una ruta no autorizada. `/ruta`, `/pedidos` y el resto usan `ProtectedRoute` con listas explícitas de roles. `App.jsx` carga y normaliza todas las entidades desde la API; **ninguna pantalla importa `src/data/mock.js`**, que se conserva solo como referencia histórica. Matiz: `/ruta` la ve el dueño, pero el botón de registrar cierre solo aparece para `REPARTIDOR` (RN-20).
+**Acceso y redirección por rol:** `HOME_BY_ROLE` (en `src/lib/roles.js`) deriva ADMIN → `/dashboard`, REPARTIDOR → `/ruta`, ALMACEN/CHOFER → `/inventario` y SECRETARIA → `/pedidos`, tanto al entrar a `/` como al intentar una ruta no autorizada. `/ruta`, `/pedidos` y el resto usan `ProtectedRoute` con listas explícitas de roles. `App.jsx` carga y normaliza todas las entidades desde la API; **ninguna pantalla importa `src/data/mock.js`**, que se conserva solo como referencia histórica. Matiz: `/ruta` la ve el dueño, pero el botón de registrar cierre solo aparece para `REPARTIDOR` (RN-20).
 
 ### 11.2 API disponible
 
@@ -421,8 +422,8 @@ Tipos de `MovimientoInventario` implementados (B-02): `INGRESO` (llenos/vacíos 
 - Venta sin vacío → una pantalla crea venta **y** préstamo como dos registros (RN-04, RN-17).
 
 ### Pantallas conectadas y pendientes
-- **Conectadas a la API:** Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Bandeja FISE y Carga inicial. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
-- **Faltan:** Dashboard del dueño con alertas (préstamos/fiados vencidos, no entregados, stock bajo), listado de Ventas con detalle y pago posterior, Estado de cuenta del cliente (HU-15), vista dedicada de Cierre de caja del dueño y Reportes (RPT-01…06; mínimos: deudas, préstamos vencidos, caja del día, stock).
+- **Conectadas a la API:** Dashboard del dueño, Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Ventas y cobros (incluye estado de cuenta, HU-15), Bandeja FISE y Carga inicial. El dashboard reúne alertas de préstamos/fiados vencidos, pedidos no entregados y stock bajo (RN-21) a partir de los datos ya cargados por `App.jsx`, con gráficos interactivos de cobranza, estados de pedido y existencias que enlazan con esos filtros. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
+- **Faltan:** Vista dedicada de Cierre de caja del dueño y Reportes (RPT-01…06; mínimos: deudas, préstamos vencidos, caja del día, stock).
 - Usuarios: Django admin (⚠️ sin RF explícito).
 
 
