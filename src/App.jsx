@@ -36,6 +36,7 @@ import { FiseInbox } from './pages/FiseInbox'
 import { Login } from './pages/Login'
 import { Pedidos } from './pages/Pedidos'
 import { Productos } from './pages/Productos'
+import { Reportes } from './pages/Reportes'
 import { RouteToday } from './pages/RouteToday'
 import { VentasCobros } from './pages/VentasCobros'
 import { PanelInventario, GestionPrestamos, RegistrarPrestamo } from './pages/Inventario'
@@ -54,6 +55,7 @@ const VIEW_BY_PATH = {
   '/ventas': 'ventas',
   '/clientes': 'clientes',
   '/productos': 'productos',
+  '/reportes': 'reportes',
   '/carga-inicial': 'carga-inicial',
 }
 
@@ -68,6 +70,7 @@ const PAGE_TITLES = {
   ventas: 'Ventas y cobros',
   clientes: 'Clientes',
   productos: 'Maestro de productos',
+  reportes: 'Reportes',
   'carga-inicial': 'Carga inicial',
 }
 
@@ -182,6 +185,8 @@ function normalizeVentas(list) {
     diasAtraso: num(item.dias_atraso),
     estaVencida: Boolean(item.esta_vencida),
     pagos: item.pagos || [],
+    detalles: item.detalles || [],
+    clienteDocumento: item.cliente_info?.documento || '',
     esSaldoInicial: Boolean(item.es_saldo_inicial),
     fecha: datePart(item.fecha_hora),
   }))
@@ -255,6 +260,9 @@ function normalizeCierres(list) {
   return list.map((item) => ({
     id: item.id,
     fecha: item.fecha,
+    repartidorId: item.repartidor,
+    repartidor: item.repartidor_nombre || 'Sin asignar',
+    totalVentas: num(item.total_ventas),
     totalEfectivo: num(item.total_efectivo),
     totalYape: num(item.total_yape),
     totalFise: num(item.total_fise_pendiente),
@@ -695,6 +703,25 @@ export default function App() {
             element={
               <ProtectedRoute roles={[ROLES.ADMIN, ROLES.ALMACEN]}>
                 <Productos />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reportes"
+            element={
+              <ProtectedRoute roles={[ROLES.ADMIN]}>
+                <Reportes
+                  products={products}
+                  inventory={inventory}
+                  sales={sales}
+                  vales={vales}
+                  loans={loans}
+                  movements={movements}
+                  orders={allOrders}
+                  cierres={cierres}
+                  loading={loading}
+                  onNotify={showToast}
+                />
               </ProtectedRoute>
             }
           />

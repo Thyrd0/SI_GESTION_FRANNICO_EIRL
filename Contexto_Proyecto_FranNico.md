@@ -51,11 +51,11 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 | F1 | Levantamiento y diagnóstico | 1–2 | ✅ hecha |
 | F2 | Requerimientos | 2–4 | ✅ v1.0 (con brechas, §11.6) |
 | F3 | Arquitectura y modelo de datos | 4–6 | ✅ v1.0 (ajustes 🔶 en §12) |
-| F4 | Interfaces / prototipos | 5–6 | 🟡 11 pantallas conectadas a la API (incluye dashboard del dueño, ventas/cobros y estado de cuenta); faltan administración de usuarios y reportes |
+| F4 | Interfaces / prototipos | 5–6 | 🟡 12 pantallas conectadas a la API (incluye dashboard del dueño, ventas/cobros, estado de cuenta y reportes); falta administración de usuarios |
 | F5 | Productos + inventario | 6–8 | 🟢 backend y frontend conectados: stock, movimientos, préstamos y carga inicial |
 | F6 | Ventas, pagos parciales, fiado, FISE | 8–10 | 🟢 implementado en entrega: venta, pagos mixtos, saldo y conciliación FISE. Faltan pagos posteriores y estado de cuenta |
 | F7 | Reparto (zonas diarias, ruta, cierre de caja) | 10–12 | 🟢 pedidos, asignación, ruta, no entrega y cierre implementados; falta mostrar préstamos a recuperar en la ruta |
-| F8 | Reportes | 12–13 | 🔴 no iniciada |
+| F8 | Reportes | 12–13 | 🟢 módulo `ADMIN` implementado en frontend: 9 reportes con filtros y exportación PDF/Excel desde datos ya cargados; sin endpoints nuevos |
 | F9 | Pruebas y validación | 13–15 | 🔴 sin tests automatizados |
 | F10 | Implementación, capacitación, informe final | 15–16 | 🔴 despliegue productivo pendiente: Nginx/Gunicorn, HTTPS y backups no configurados. PostgreSQL está activo en desarrollo local; esto no acredita una instancia productiva |
 
@@ -166,13 +166,14 @@ Fase de construcción entre paréntesis.
 - **RF-REP-07** Cierre de caja diario por repartidor: efectivo cobrado vs ventas del día; Yape y FISE como informativos; el dueño recibe el efectivo y cuadra contra el sistema.
 - **RF-REP-08** Mostrar en la ruta los préstamos a recuperar ese día.
 
-### M4 — Reportes (F8)
-- **RF-RPT-01** Ventas por periodo (día/semana/mes), por repartidor y zona.
-- **RF-RPT-02** Saldos por cobrar por cliente, con antigüedad.
-- **RF-RPT-03** Balones prestados pendientes y vencidos, por cliente y repartidor.
-- **RF-RPT-04** Rotación de stock (llenos/vacíos) por periodo.
-- **RF-RPT-05** Vales FISE registrados vs conciliados.
-- **RF-RPT-06** Exportación a PDF y Excel.
+### M4 — Reportes (F8) 🟢
+- **RF-RPT-01** 🟢 Ventas por periodo (día/semana/mes), por repartidor y zona.
+- **RF-RPT-02** 🟢 Saldos por cobrar por cliente, con antigüedad.
+- **RF-RPT-03** 🟢 Balones prestados pendientes y vencidos, por cliente y repartidor.
+- **RF-RPT-04** 🟢 Rotación de stock (llenos/vacíos) por periodo; es una aproximación sobre el stock actual porque no hay histórico de existencias.
+- **RF-RPT-05** 🟢 Vales FISE registrados vs conciliados.
+- **RF-RPT-06** 🟢 Exportación a PDF y Excel en el navegador (jsPDF + autotable y SheetJS).
+- **Complementarios** 🟢 resumen ejecutivo, cierres vs cobros, inventario detallado y rankings de productos/repartidores/clientes. `/reportes` es exclusivo de `ADMIN`.
 
 ### Transversal — Seguridad (desde F5)
 - **RF-SEG-01** Inicio de sesión con roles.
@@ -261,10 +262,11 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
     ├── components/ (AppShell, Modal,   ├── inventario/  🟢 Movimiento, Prestamo, carga inicial
     │   Tabs, Toast, Badge, Brand,      ├── ventas/      🟢 Venta, DetalleVenta, Pago, servicios
     │   CylinderGlyph, DeliveryModal,   ├── reparto/     🟢 Pedido, Zona, CierreCaja
-    │   MovementModal, ProtectedRoute)  └── reportes/    🔴 por crear
-    ├── pages/      (10 pantallas, todas con API)
+    │   MovementModal, ProtectedRoute)  └── (sin app de reportes)
+    ├── pages/      (Reportes.jsx incluido; todas con API)
     ├── data/mock.js  ← referencia histórica, sin imports en pantallas
-    └── lib/        (dates.js, format.js, roles.js, constantes.js)
+    └── lib/        (dates.js, format.js, roles.js, constantes.js,
+                     reportes/{data,builders,export}.js)
 ```
 
 ---
@@ -288,7 +290,7 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
 | `reparto.Pedido` / `PedidoDetalle` | `cliente` (opcional), `zona` (opc.), `direccion`, `referencia`, `repartidor` (opc.), `fecha`, `estado`, `motivo_no_entrega`, `venta`, `total` calculado; detalles con `producto`, `cantidad`, `precio_unitario` |
 | `reparto.CierreCaja` | `repartidor`, `fecha`, totales de efectivo/Yape/FISE pendiente/fiado, `efectivo_entregado`, `diferencia`, `estado` (`PENDIENTE`/`CONCILIADO`), `conciliado_por`, `fecha_conciliacion` |
 
-**Aún no implementado (🔴):** auditoría de cambios, condonación de deudas (B-04 ⚠️), reportes.
+**Aún no implementado (🔴):** auditoría de cambios y condonación de deudas (B-04 ⚠️). Los reportes son de solo lectura en el frontend; no crean modelos ni endpoints nuevos.
 
 **Datos actuales de desarrollo (PostgreSQL):** maestros cargados por `seed_inventario` y datos ficticios de operación cargados por `seed_demo` (pedidos, ventas, pagos FISE, préstamos y un cierre del día). `seed_demo` es idempotente por día y solo debe usarse en desarrollo.
 
@@ -358,7 +360,7 @@ Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historico
 7. ~~`DEBUG=True`, `ALLOWED_HOSTS=['*']`, `SECRET_KEY` por defecto~~ 🟢 **Corregido:** `DEBUG`/`ALLOWED_HOSTS`/`DJANGO_SECRET_KEY` se leen de `.env` (clave efímera solo en desarrollo; obligatoria con `DEBUG=false`). `AUTH_COOKIE_SECURE` ya dependía del entorno y en producción debe ser `true`.
 8. Sin suite automatizada de tests, lint ni CI. Verificación actual: `npm run build`, `manage.py check` y `makemigrations --check --dry-run`, más smoke manual de endpoints. Los cambios de esta integración siguen **sin commit en Git**.
 9. ~~README desactualizado.~~ 🟢 **Corregido:** incluye roles, endpoints, deudas, cierres y `seed_demo`.
-10. Pendiente: pagos posteriores a la entrega (RF-VEN-03), estado de cuenta (RF-VEN-07), préstamos a recuperar en la ruta (RF-REP-08), auditoría FISE, condonación (B-04 ⚠️), reportes (F8) y despliegue productivo (D-01).
+10. Pendiente: pagos posteriores a la entrega (RF-VEN-03), estado de cuenta (RF-VEN-07), préstamos a recuperar en la ruta (RF-REP-08), auditoría FISE, condonación (B-04 ⚠️), vista dedicada de cierre del dueño y despliegue productivo (D-01). F8 quedó cubierta con reportes calculados en el frontend.
 
 ### 11.4 Cobertura de reglas
 
@@ -422,8 +424,9 @@ Tipos de `MovimientoInventario` implementados (B-02): `INGRESO` (llenos/vacíos 
 - Venta sin vacío → una pantalla crea venta **y** préstamo como dos registros (RN-04, RN-17).
 
 ### Pantallas conectadas y pendientes
-- **Conectadas a la API:** Dashboard del dueño, Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Ventas y cobros (incluye estado de cuenta, HU-15), Bandeja FISE y Carga inicial. El dashboard reúne alertas de préstamos/fiados vencidos, pedidos no entregados y stock bajo (RN-21) a partir de los datos ya cargados por `App.jsx`, con gráficos interactivos de cobranza, estados de pedido y existencias que enlazan con esos filtros. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
-- **Faltan:** Vista dedicada de Cierre de caja del dueño y Reportes (RPT-01…06; mínimos: deudas, préstamos vencidos, caja del día, stock).
+- **Conectadas a la API:** Dashboard del dueño, Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Ventas y cobros (incluye estado de cuenta, HU-15), Bandeja FISE, Reportes y Carga inicial. El dashboard reúne alertas de préstamos/fiados vencidos, pedidos no entregados y stock bajo (RN-21) a partir de los datos ya cargados por `App.jsx`, con gráficos interactivos de cobranza, estados de pedido y existencias que enlazan con esos filtros. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
+- **Reportes (`/reportes`):** exclusivo de `ADMIN`. Reutiliza los datos de la sesión para nueve reportes filtrables por fecha, repartidor, zona y agrupación, con descarga PDF/Excel en el navegador.
+- **Falta:** Vista dedicada de Cierre de caja del dueño.
 - Usuarios: Django admin (⚠️ sin RF explícito).
 
 

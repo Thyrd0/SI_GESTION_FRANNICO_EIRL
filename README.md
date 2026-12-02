@@ -8,6 +8,7 @@ El proyecto tiene un backend Django conectado para autenticación, maestros, car
 
 - **Acceso por roles:** login con cookies httpOnly, renovación automática y cierre de sesión. Roles: `ADMIN` (dueño), `REPARTIDOR`, `ALMACEN`, `CHOFER` (RN-11) y `SECRETARIA` (pedidos).
 - **Dashboard del dueño (`/dashboard`):** pantalla exclusiva de `ADMIN` y página de entrada del rol. Reúne préstamos y fiados vencidos, pedidos no entregados, stock bajo (RN-21) y accesos a las conciliaciones FISE y de caja pendientes. Incluye gráficos interactivos de cobranza, estados de pedido y existencias por producto; permiten filtrar las alertas y respetan `prefers-reduced-motion`.
+- **Reportes (`/reportes`):** exclusivo de `ADMIN`. Nueve reportes (resumen ejecutivo, ventas por periodo, saldos por cobrar, préstamos vencidos, rotación de stock, vales FISE, cierres vs cobros, inventario detallado y rankings) con filtros de fecha, repartidor, zona y agrupación. Cada reporte se descarga en PDF (jsPDF + jspdf-autotable) y Excel (SheetJS); las librerías se cargan solo al exportar.
 - **Pedidos y asignación:** alta de pedidos con cliente rápido, zona o dirección libre, productos y asignación de repartidor (`/pedidos`).
 - **Ruta de hoy:** pedidos asignados al repartidor, entrega con vacío, pago mixto (efectivo, Yape, vales FISE), no entrega con motivo y cierre de caja del repartidor.
 - **Ventas y cobros:** la entrega genera `Venta`, `DetalleVenta` y `Pagos` de forma atómica; saldo, estado e inventario se recalculan en el backend. Préstamo sin vacío se crea junto con la venta sin descontar llenos dos veces (RN-17). Los cobros posteriores usan `Pago.client_uuid` para que un doble toque no registre el pago dos veces.
@@ -171,6 +172,7 @@ Puedes fijar la URL manualmente en `.env` (el cliente agrega `/api` si falta).
 - Vite 5
 - Tailwind CSS 3
 - Lucide React
+- jsPDF, jspdf-autotable y SheetJS (build oficial 0.20.3) para exportar reportes
 - Django 5, Django REST Framework y Simple JWT
 - PostgreSQL local; `DATABASE_URL` permite cambiar la instancia
 
@@ -182,11 +184,12 @@ src/
 ├── components/             # Componentes compartidos y guardas de ruta
 ├── context/                # AuthContext con la sesión del usuario
 ├── data/mock.js            # Referencia histórica (sin imports en pantallas)
-├── pages/                  # Login, maestros, carga inicial y flujos operativos
+├── pages/                  # Login, maestros, reportes, carga inicial y flujos operativos
 ├── App.jsx                 # Rutas protegidas, carga API y handlers
 ├── main.jsx                # BrowserRouter + AuthProvider
 ├── index.css
-├── lib/                    # Utilidades de fechas, formato, roles y constantes
+├── lib/                    # Utilidades de fechas, formato, roles y reportes
+│   └── reportes/           # Cálculos, filtros y exportación PDF/Excel
 └── tailwind.config.js
 
 frannico_backend/
@@ -205,4 +208,4 @@ Contexto_Proyecto_FranNico.md # Reglas de negocio y diseño del sistema
 
 Sprints 0 a 2 de la integración están implementados: frontend y backend comparten autenticación, maestros, carga inicial y operación diaria. La sesión viaja en cookies `frannico_access` y `frannico_refresh` con `httpOnly`; JavaScript no lee los tokens. Las deudas iniciales se registran como ventas fiadas de saldo inicial y los cierres quedan pendientes hasta que el dueño los concilia.
 
-Todavía no hay condonación de deudas (B-04 marcada como ⚠️ en el contexto), auditoría FISE completa, PWA/offline, reportes ni emisión de boletas o facturas (RN-08). Para conocer las reglas de negocio y el plan de integración, consulta [Contexto_Proyecto_FranNico.md](./Contexto_Proyecto_FranNico.md).
+Los reportes se calculan en el frontend con los datos ya cargados por la sesión; no consultan paginación adicional ni crean endpoints. Todavía no hay condonación de deudas (B-04 marcada como ⚠️ en el contexto), auditoría FISE completa, PWA/offline ni emisión de boletas o facturas (RN-08). Para conocer las reglas de negocio y el plan de integración, consulta [Contexto_Proyecto_FranNico.md](./Contexto_Proyecto_FranNico.md).
