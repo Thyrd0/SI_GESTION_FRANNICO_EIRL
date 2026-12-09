@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier, Thread
 
@@ -503,6 +504,51 @@ class CierreCajaTests(VentasTestMixin, TestCase):
         cierre = generar_cierre(self.repartidor, self.hoy, efectivo_entregado=Decimal('0.00'))
         self.assertEqual(cierre.total_ventas, self.venta.total)
         self.assertEqual(cierre.total_fiado, self.venta.saldo_pendiente)
+
+    def test_dueno_filtra_cierres_por_fecha(self):
+        generar_cierre(self.repartidor, self.hoy)
+        generar_cierre(self.repartidor, self.hoy - timedelta(days=1))
+
+        respuesta = self.api_client(self.admin).get(
+            '/api/reparto/cierres/',
+            {'fecha': self.hoy.isoformat()},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data['count'], 1)
+        self.assertEqual(respuesta.data['results'][0]['fecha'], self.hoy.isoformat())
+
+    def test_usuario_de_almacen_no_puede_consultar_cierres(self):
+        generar_cierre(self.repartidor, self.hoy)
+
+        respuesta = self.api_client(self.almacen).get('/api/reparto/cierres/')
+
+        self.assertEqual(respuesta.status_code, 403)
+
+    def test_dueno_concilia_efectivo_y_se_calcula_diferencia(self):
+        registrar_pago(
+            self.venta.id,
+            self.repartidor,
+            metodo=Pago.Metodo.EFECTIVO,
+            monto=Decimal('20.00'),
+        )
+        cierre = generar_cierre(
+            self.repartidor,
+            self.hoy,
+            efectivo_entregado=Decimal('20.00'),
+        )
+
+        respuesta = self.api_client(self.admin).post(
+            f'/api/reparto/cierres/{cierre.id}/conciliar/',
+            {'efectivo_entregado': '15.00', 'observaciones': 'Faltan cinco soles'},
+            format='json',
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data['estado'], 'CONCILIADO')
+        self.assertEqual(Decimal(respuesta.data['efectivo_entregado']), Decimal('15.00'))
+        self.assertEqual(Decimal(respuesta.data['diferencia']), Decimal('-5.00'))
+        self.assertEqual(respuesta.data['observaciones'], 'Faltan cinco soles')
 
 
 class RegistrarPagoConcurrenciaTests(VentasTestMixin, TransactionTestCase):

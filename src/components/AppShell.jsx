@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
+  Banknote,
   Boxes,
   CalendarDays,
   ClipboardList,
@@ -14,6 +15,7 @@ import {
   Route,
   Tags,
   Ticket,
+  UserCog,
   Users,
   Warehouse,
 } from 'lucide-react'
@@ -39,6 +41,15 @@ const NAV = [
     label: 'Reportes',
     short: 'Reportes',
     icon: FileBarChart,
+    group: 'General',
+    roles: [ROLES.ADMIN],
+  },
+  {
+    path: '/cierres-caja',
+    view: 'cierres-caja',
+    label: 'Cierre de caja',
+    short: 'Caja',
+    icon: Banknote,
     group: 'General',
     roles: [ROLES.ADMIN],
   },
@@ -104,6 +115,15 @@ const NAV = [
     icon: Tags,
     group: 'Oficina',
     roles: [ROLES.ADMIN, ROLES.ALMACEN],
+  },
+  {
+    path: '/usuarios',
+    view: 'usuarios',
+    label: 'Usuarios y roles',
+    short: 'Usuarios',
+    icon: UserCog,
+    group: 'Oficina',
+    roles: [ROLES.ADMIN],
   },
   {
     path: '/prestamos/gestion',

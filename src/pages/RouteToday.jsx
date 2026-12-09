@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Banknote,
   Check,
@@ -146,8 +147,8 @@ export function RouteToday({
   onReopen,
   onCreatePedido,
   onCreateCierre,
-  onConciliarCierre,
 }) {
+  const navigate = useNavigate()
   const [filter, setFilter] = useState('pendiente')
   const [deliveryOrder, setDeliveryOrder] = useState(null)
   const [failingOrder, setFailingOrder] = useState(null)
@@ -526,11 +527,11 @@ export function RouteToday({
                   {canConciliar && cierre.estado !== 'CONCILIADO' ? (
                     <button
                       type="button"
-                      onClick={() => onConciliarCierre(cierre.id)}
+                      onClick={() => navigate('/cierres-caja')}
                       disabled={submitting}
                       className="btn-secondary mt-3 h-12 w-full text-sm"
                     >
-                      Conciliar cierre
+                      Abrir conciliación de caja
                     </button>
                   ) : null}
                 </>

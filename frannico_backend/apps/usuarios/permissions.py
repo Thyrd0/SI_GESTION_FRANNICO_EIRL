@@ -108,3 +108,126 @@ class PuedeGestionarCierre(TieneUnoDeLosRoles):
 
 class PuedeConciliarCierre(TieneUnoDeLosRoles):
     ROLES = (User.Rol.ADMIN,)
+
+
+class PuedeConsultarCierre(TieneUnoDeLosRoles):
+    """Los cierres solo son visibles para el dueño y el repartidor asignado."""
+
+    ROLES = (User.Rol.ADMIN, User.Rol.REPARTIDOR)
+
+
+# Matriz que consume la pestaña "Permisos por rol" del módulo de usuarios.
+# Reutiliza los mismos ROLES de los permisos del backend para que la vista y la
+# API no se desalineen al cambiar una regla.
+TODOS_LOS_ROLES = tuple(User.Rol.values)
+
+MATRIZ_PERMISOS = [
+    {
+        'clave': 'iniciar-sesion',
+        'accion': 'Iniciar sesión',
+        'detalle': 'Acceso al sistema con credenciales propias.',
+        'roles': TODOS_LOS_ROLES,
+    },
+    {
+        'clave': 'dashboard-reportes',
+        'accion': 'Ver dashboard y reportes',
+        'detalle': 'Panel de alertas y reportes con exportación.',
+        'roles': IsAdmin.ROLES,
+    },
+    {
+        'clave': 'ver-maestros',
+        'accion': 'Ver productos, clientes y stock',
+        'detalle': 'Consulta de maestros, precios e inventario.',
+        'roles': TODOS_LOS_ROLES,
+    },
+    {
+        'clave': 'editar-maestros',
+        'accion': 'Crear y editar productos y clientes',
+        'detalle': 'Altas, ediciones y activación/desactivación.',
+        'roles': IsAdminOrAlmacen.ROLES,
+    },
+    {
+        'clave': 'carga-inicial',
+        'accion': 'Registrar carga inicial',
+        'detalle': 'Stock, préstamos vigentes y deudas heredadas.',
+        'roles': IsAdmin.ROLES,
+    },
+    {
+        'clave': 'leer-movimientos',
+        'accion': 'Leer movimientos de inventario',
+        'detalle': 'Historial con usuario y fecha.',
+        'roles': TODOS_LOS_ROLES,
+    },
+    {
+        'clave': 'crear-movimientos',
+        'accion': 'Registrar entradas y salidas de balones',
+        'detalle': 'RN-11: almacén y chofer operan el patio.',
+        'roles': IsAdminOrAlmacenOrChofer.ROLES,
+    },
+    {
+        'clave': 'leer-prestamos',
+        'accion': 'Leer préstamos',
+        'detalle': 'El repartidor solo ve los préstamos que tiene asignados.',
+        'roles': TODOS_LOS_ROLES,
+    },
+    {
+        'clave': 'crear-prestamos',
+        'accion': 'Registrar préstamos',
+        'detalle': 'Préstamo manual y heredado de una entrega (RN-03/RN-17).',
+        'roles': IsAdminOrRepartidor.ROLES,
+    },
+    {
+        'clave': 'devolver-prestamos',
+        'accion': 'Registrar devolución de préstamos',
+        'detalle': 'Suma vacíos al almacén (RN-16).',
+        'roles': PuedeDevolverPrestamo.ROLES,
+    },
+    {
+        'clave': 'registrar-pedidos',
+        'accion': 'Registrar pedidos',
+        'detalle': 'Alta de pedidos con zona o dirección libre.',
+        'roles': PuedeRegistrarPedido.ROLES,
+    },
+    {
+        'clave': 'asignar-pedidos',
+        'accion': 'Asignar pedidos a repartidores',
+        'detalle': 'Armado diario de la ruta (RN-10).',
+        'roles': PuedeAsignarPedido.ROLES,
+    },
+    {
+        'clave': 'entregar-pedidos',
+        'accion': 'Entregar o marcar pedidos no entregados',
+        'detalle': 'Registro de la entrega en campo.',
+        'roles': PuedeRegistrarVenta.ROLES,
+    },
+    {
+        'clave': 'registrar-cobros',
+        'accion': 'Registrar cobros posteriores',
+        'detalle': 'Pagos de fiados y vales FISE (RF-VEN-03).',
+        'roles': PuedeRegistrarPago.ROLES,
+    },
+    {
+        'clave': 'registrar-cierre',
+        'accion': 'Registrar cierre de caja',
+        'detalle': 'Solo el repartidor rinde el efectivo del día (RN-20).',
+        'roles': PuedeGestionarCierre.ROLES,
+    },
+    {
+        'clave': 'conciliar-cierres',
+        'accion': 'Conciliar cierres de caja',
+        'detalle': 'El dueño cuadra el efectivo contra el sistema.',
+        'roles': PuedeConciliarCierre.ROLES,
+    },
+    {
+        'clave': 'conciliar-fise',
+        'accion': 'Conciliar vales FISE',
+        'detalle': 'Confirmación por SMS del dueño (RN-06).',
+        'roles': PuedeConciliarFise.ROLES,
+    },
+    {
+        'clave': 'administrar-usuarios',
+        'accion': 'Administrar usuarios y roles',
+        'detalle': 'Altas, bajas, roles, credenciales y bitácora.',
+        'roles': IsAdmin.ROLES,
+    },
+]

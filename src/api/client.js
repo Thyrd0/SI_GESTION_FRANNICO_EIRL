@@ -40,7 +40,9 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config
     const status = error.response?.status
-    const isAuthEndpoint = original?.url?.includes('/auth/')
+    // Solo login/refresh/logout quedan fuera del reintento: el resto de la API
+    // (incluido /auth/me/ y /auth/usuarios/) se reintenta tras renovar la cookie.
+    const isAuthEndpoint = /\/(login|refresh|logout)\/?$/.test(original?.url ?? '')
 
     if (status === 401 && original && !original._retry && !isAuthEndpoint) {
       original._retry = true

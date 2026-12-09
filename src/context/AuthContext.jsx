@@ -53,9 +53,16 @@ export function AuthProvider({ children }) {
     setStatus('anonymous')
   }, [])
 
+  const refreshUser = useCallback(async () => {
+    const { data } = await authApi.fetchMe()
+    setUser(data)
+    setStatus('authenticated')
+    return data
+  }, [])
+
   const value = useMemo(
-    () => ({ user, status, error, role: user?.rol ?? null, login, logout }),
-    [user, status, error, login, logout],
+    () => ({ user, status, error, role: user?.rol ?? null, login, logout, refreshUser }),
+    [user, status, error, login, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -8,6 +8,7 @@ from apps.usuarios.permissions import (
     PuedeAsignarPedido,
     PuedeGestionarCierre,
     PuedeConciliarCierre,
+    PuedeConsultarCierre,
     PuedeRegistrarPedido,
     PuedeRegistrarVenta,
 )
@@ -16,6 +17,8 @@ from apps.ventas.services import generar_cierre, registrar_entrega
 from .models import CierreCaja, Pedido, Zona
 from .serializers import (
     CierreCajaSerializer,
+    CierreCajaFiltrosSerializer,
+    ConciliarCierreSerializer,
     PedidoSerializer,
     RegistrarCierreSerializer,
     RegistrarEntregaSerializer,
@@ -128,12 +131,20 @@ class CierreCajaViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
             return [PuedeGestionarCierre()]
         if self.action == 'conciliar':
             return [PuedeConciliarCierre()]
+        if self.action in ('list', 'retrieve'):
+            return [PuedeConsultarCierre()]
         return super().get_permissions()
 
     def get_queryset(self):
         qs = CierreCaja.objects.select_related('repartidor')
         if getattr(self.request.user, 'rol', None) == User.Rol.REPARTIDOR:
             qs = qs.filter(repartidor=self.request.user)
+        filtros = CierreCajaFiltrosSerializer(data=self.request.query_params)
+        filtros.is_valid(raise_exception=True)
+        if filtros.validated_data.get('fecha'):
+            qs = qs.filter(fecha=filtros.validated_data['fecha'])
+        if filtros.validated_data.get('repartidor'):
+            qs = qs.filter(repartidor=filtros.validated_data['repartidor'])
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -157,8 +168,10 @@ class CierreCajaViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'], url_path='conciliar')
     def conciliar(self, request, pk=None):
         cierre = self.get_object()
+        serializer = ConciliarCierreSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         try:
-            cierre.conciliar(usuario=request.user)
+            cierre.conciliar(usuario=request.user, **serializer.validated_data)
         except ValueError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CierreCajaSerializer(cierre).data)

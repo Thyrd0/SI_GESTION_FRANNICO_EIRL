@@ -70,6 +70,24 @@ class RegistrarCierreSerializer(serializers.Serializer):
     observaciones = serializers.CharField(required=False, allow_blank=True, default='')
 
 
+class ConciliarCierreSerializer(serializers.Serializer):
+    efectivo_entregado = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0.00'),
+        error_messages={'min_value': 'El efectivo recibido no puede ser negativo.'},
+    )
+    observaciones = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class CierreCajaFiltrosSerializer(serializers.Serializer):
+    fecha = serializers.DateField(required=False)
+    repartidor = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(rol=User.Rol.REPARTIDOR),
+        required=False,
+    )
+
+
 class PedidoDetalleSerializer(serializers.ModelSerializer):
     producto_nombre = serializers.ReadOnlyField(source='producto.nombre')
 

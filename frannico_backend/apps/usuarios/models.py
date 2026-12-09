@@ -30,11 +30,70 @@ class User(AbstractUser):
         null=True,
         verbose_name='Teléfono de contacto'
     )
+    debe_cambiar_password = models.BooleanField(
+        default=False,
+        verbose_name='Debe cambiar contraseña'
+    )
 
     class Meta:
         verbose_name = 'Usuario'
         verbose_name_plural = 'Usuarios'
 
-    def __str__(self):
+    @property
+    def nombre_completo(self):
         full = f"{self.first_name} {self.last_name}".strip()
-        return full if full else self.username
+        return full or self.username
+
+    def __str__(self):
+        return self.nombre_completo
+
+
+class RegistroAuditoria(models.Model):
+    """Bitácora de las acciones administrativas sobre usuarios y roles (RF-SEG-03).
+
+    Solo registra metadatos: nunca guarda contraseñas ni tokens. El usuario
+    afectado se conserva por referencia y por ``username`` para que la
+    trazabilidad sobreviva aunque la cuenta se elimine en el admin de Django.
+    """
+
+    class Accion(models.TextChoices):
+        CREAR_USUARIO = 'CREAR_USUARIO', 'Usuario creado'
+        EDITAR_USUARIO = 'EDITAR_USUARIO', 'Datos actualizados'
+        CAMBIAR_ROL = 'CAMBIAR_ROL', 'Rol asignado'
+        ACTIVAR_USUARIO = 'ACTIVAR_USUARIO', 'Usuario activado'
+        DESACTIVAR_USUARIO = 'DESACTIVAR_USUARIO', 'Usuario desactivado'
+        RESTABLECER_PASSWORD = 'RESTABLECER_PASSWORD', 'Credenciales restablecidas'
+        CAMBIAR_PASSWORD = 'CAMBIAR_PASSWORD', 'Contraseña propia actualizada'
+
+    usuario = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='auditorias_realizadas',
+        verbose_name='Responsable',
+    )
+    accion = models.CharField(max_length=30, choices=Accion.choices, verbose_name='Acción')
+    objetivo = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='auditorias_recibidas',
+        verbose_name='Usuario afectado',
+    )
+    objetivo_username = models.CharField(
+        max_length=150,
+        blank=True,
+        verbose_name='Usuario afectado (referencia)',
+    )
+    detalle = models.TextField(blank=True, verbose_name='Detalle')
+    fecha_hora = models.DateTimeField(auto_now_add=True, verbose_name='Fecha y hora')
+
+    class Meta:
+        ordering = ['-fecha_hora']
+        verbose_name = 'Registro de auditoría'
+        verbose_name_plural = 'Registros de auditoría'
+
+    def __str__(self):
+        return f"{self.get_accion_display()} · {self.objetivo_username or 'sin usuario'}"

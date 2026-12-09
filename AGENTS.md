@@ -4,8 +4,8 @@
 - Requires Node 18+ (Vite 5). Install with `npm install`.
 - Dev server: `npm run dev` (Vite defaults to 5173; use `npm run dev -- --port 4173` if needed).
 - Build: `npm run build`. Preview production build: `npm run preview` (serves `dist`, usually 4173).
-- There are no test, lint, or typecheck scripts. `npm run build` is the only repo-level verification; add config/scripts if tests are introduced.
-- No environment variables, API, or backend are needed.
+- There are no frontend test, lint, or typecheck scripts; `npm run build` is the repo-level frontend verification. Backend Django tests exist in `apps/ventas/tests.py` and `apps/usuarios/tests.py`; run them from `frannico_backend` with `.\.venv\Scripts\python.exe manage.py test`. If the PostgreSQL role lacks `CREATEDB`, prefix the command with `$env:DATABASE_URL='sqlite:///C:/Users/ANGEL/AppData/Local/Temp/opencode/frannico_test.sqlite3'`.
+- No secrets are needed by the frontend. `VITE_API_URL` is optional: by default the client uses the same host and port `8000`, so the Django backend must be running.
 
 ## Architecture
 - Entry flow: `index.html` -> `src/main.jsx` -> `src/App.jsx`.

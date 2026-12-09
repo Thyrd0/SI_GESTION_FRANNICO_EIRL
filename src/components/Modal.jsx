@@ -6,19 +6,22 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const CLOSE_DURATION = 180
 
-export function Modal({ open, onClose, title, description, children, size = 'md' }) {
+export function Modal({ open, onClose, title, description, children, size = 'md', dismissible = true }) {
   const panelRef = useRef(null)
   const closeTimer = useRef(null)
   const closingRef = useRef(false)
   const onCloseRef = useRef(onClose)
+  const dismissibleRef = useRef(dismissible)
   const [closing, setClosing] = useState(false)
   const titleId = useId()
   const descriptionId = useId()
 
   onCloseRef.current = onClose
+  dismissibleRef.current = dismissible
 
   // Toda salida pasa por aquí: mismo camino de entrada y foco devuelto al origen.
   const requestClose = useCallback(() => {
+    if (!dismissibleRef.current) return
     if (closingRef.current) return
     closingRef.current = true
     setClosing(true)
@@ -114,14 +117,16 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
               </p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={requestClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-acero hover:bg-neblina hover:text-tinta"
-            aria-label="Cerrar"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {dismissible ? (
+            <button
+              type="button"
+              onClick={requestClose}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-acero hover:bg-neblina hover:text-tinta"
+              aria-label="Cerrar"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          ) : null}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>

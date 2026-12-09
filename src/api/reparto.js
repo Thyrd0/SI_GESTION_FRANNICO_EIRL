@@ -36,6 +36,6 @@ export function createCierre(payload) {
   return api.post('/reparto/cierres/', payload)
 }
 
-export function conciliarCierre(id) {
-  return api.post(`/reparto/cierres/${id}/conciliar/`)
+export function conciliarCierre(id, payload) {
+  return api.post(`/reparto/cierres/${id}/conciliar/`, payload)
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { CambiarPasswordModal } from './components/CambiarPasswordModal'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { Toast } from './components/Toast'
 import { useAuth } from './context/AuthContext'
@@ -31,6 +32,7 @@ import {
 } from './api/reparto'
 import { CargaInicial } from './pages/CargaInicial'
 import { Clientes } from './pages/Clientes'
+import { CierresCaja } from './pages/CierresCaja'
 import { Dashboard } from './pages/Dashboard'
 import { FiseInbox } from './pages/FiseInbox'
 import { Login } from './pages/Login'
@@ -38,6 +40,7 @@ import { Pedidos } from './pages/Pedidos'
 import { Productos } from './pages/Productos'
 import { Reportes } from './pages/Reportes'
 import { RouteToday } from './pages/RouteToday'
+import { Usuarios } from './pages/Usuarios'
 import { VentasCobros } from './pages/VentasCobros'
 import { PanelInventario, GestionPrestamos, RegistrarPrestamo } from './pages/Inventario'
 import { isoDate, startOfToday } from './lib/dates'
@@ -46,6 +49,7 @@ import { HOME_BY_ROLE, ROLES } from './lib/roles'
 
 const VIEW_BY_PATH = {
   '/dashboard': 'dashboard',
+  '/cierres-caja': 'cierres-caja',
   '/ruta': 'ruta',
   '/pedidos': 'pedidos',
   '/prestamos': 'prestamo',
@@ -57,10 +61,12 @@ const VIEW_BY_PATH = {
   '/productos': 'productos',
   '/reportes': 'reportes',
   '/carga-inicial': 'carga-inicial',
+  '/usuarios': 'usuarios',
 }
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
+  'cierres-caja': 'Cierre de caja',
   ruta: 'Mi ruta de hoy',
   pedidos: 'Pedidos y asignación',
   prestamo: 'Registrar préstamo',
@@ -72,6 +78,7 @@ const PAGE_TITLES = {
   productos: 'Maestro de productos',
   reportes: 'Reportes',
   'carga-inicial': 'Carga inicial',
+  usuarios: 'Usuarios y roles',
 }
 
 const VENTA_ESTADO = {
@@ -299,7 +306,7 @@ function HomeRedirect() {
 export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { role, user, status } = useAuth()
+  const { role, user, status, refreshUser, logout } = useAuth()
   const view = VIEW_BY_PATH[location.pathname] ?? 'ruta'
 
   const [products, setProducts] = useState([])
@@ -403,6 +410,16 @@ export default function App() {
 
   function showToast(message, tone = 'success') {
     setToast({ id: Date.now(), message, tone })
+  }
+
+  async function handlePasswordChanged() {
+    await refreshUser()
+    showToast('Contraseña actualizada correctamente.')
+  }
+
+  async function handleForcedLogout() {
+    await logout()
+    navigate('/login', { replace: true })
   }
 
   async function runAction(request, message) {
@@ -525,8 +542,11 @@ export default function App() {
     )
   }
 
-  async function handleConciliarCierre(cierreId) {
-    await runAction(() => conciliarCierre(cierreId), 'Cierre conciliado por el dueño.')
+  async function handleConciliarCierre(cierreId, payload) {
+    return runAction(
+      () => conciliarCierre(cierreId, payload),
+      'Cierre conciliado por el dueño.',
+    )
   }
 
   async function handleCreatePedido(payload) {
@@ -579,6 +599,18 @@ export default function App() {
             }
           />
           <Route
+            path="/cierres-caja"
+            element={
+              <ProtectedRoute roles={[ROLES.ADMIN]}>
+                <CierresCaja
+                  repartidores={repartidores}
+                  submitting={submitting}
+                  onConciliar={handleConciliarCierre}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/ruta"
             element={
               <ProtectedRoute roles={[ROLES.ADMIN, ROLES.REPARTIDOR]}>
@@ -593,7 +625,6 @@ export default function App() {
                   onReopen={handleReopen}
                   onCreatePedido={handleCreatePedido}
                   onCreateCierre={handleCreateCierre}
-                  onConciliarCierre={handleConciliarCierre}
                   canConciliar={role === ROLES.ADMIN}
                   puedeCrearCierre={role === ROLES.REPARTIDOR}
                   puedeCrearPedido={role === ROLES.REPARTIDOR}
@@ -733,10 +764,23 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/usuarios"
+            element={
+              <ProtectedRoute roles={[ROLES.ADMIN]}>
+                <Usuarios />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<HomeRedirect />} />
         </Route>
       </Routes>
       <Toast toast={toast} onClose={() => setToast(null)} />
+      <CambiarPasswordModal
+        open={Boolean(user?.debe_cambiar_password)}
+        onChanged={handlePasswordChanged}
+        onLogout={handleForcedLogout}
+      />
     </>
   )
 }

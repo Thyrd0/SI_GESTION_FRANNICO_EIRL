@@ -148,11 +148,22 @@ class CierreCaja(models.Model):
         return f"Cierre de {self.repartidor} - {self.fecha} ({self.estado})"
 
     @transaction.atomic
-    def conciliar(self, usuario):
+    def conciliar(self, usuario, efectivo_entregado=None, observaciones=None):
         if self.estado == self.Estado.CONCILIADO:
             raise ValueError('El cierre ya fue conciliado.')
+        update_fields = ['estado', 'conciliado_por', 'fecha_conciliacion']
+        if efectivo_entregado is not None:
+            efectivo = Decimal(efectivo_entregado)
+            if efectivo < 0:
+                raise ValueError('El efectivo recibido no puede ser negativo.')
+            self.efectivo_entregado = efectivo
+            self.diferencia = efectivo - self.total_efectivo
+            update_fields.extend(['efectivo_entregado', 'diferencia'])
+        if observaciones is not None:
+            self.observaciones = observaciones or None
+            update_fields.append('observaciones')
         self.estado = self.Estado.CONCILIADO
         self.conciliado_por = usuario
         self.fecha_conciliacion = timezone.now()
-        self.save(update_fields=['estado', 'conciliado_por', 'fecha_conciliacion'])
+        self.save(update_fields=update_fields)
         return self

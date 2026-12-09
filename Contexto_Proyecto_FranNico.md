@@ -51,12 +51,12 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 | F1 | Levantamiento y diagnóstico | 1–2 | ✅ hecha |
 | F2 | Requerimientos | 2–4 | ✅ v1.0 (con brechas, §11.6) |
 | F3 | Arquitectura y modelo de datos | 4–6 | ✅ v1.0 (ajustes 🔶 en §12) |
-| F4 | Interfaces / prototipos | 5–6 | 🟡 12 pantallas conectadas a la API (incluye dashboard del dueño, ventas/cobros, estado de cuenta y reportes); falta administración de usuarios |
+| F4 | Interfaces / prototipos | 5–6 | 🟢 13 pantallas conectadas a la API (incluye dashboard del dueño, ventas/cobros, estado de cuenta, reportes y administración de usuarios y roles) |
 | F5 | Productos + inventario | 6–8 | 🟢 backend y frontend conectados: stock, movimientos, préstamos y carga inicial |
 | F6 | Ventas, pagos parciales, fiado, FISE | 8–10 | 🟢 implementado en entrega: venta, pagos mixtos, saldo y conciliación FISE. Faltan pagos posteriores y estado de cuenta |
 | F7 | Reparto (zonas diarias, ruta, cierre de caja) | 10–12 | 🟢 pedidos, asignación, ruta, no entrega y cierre implementados; falta mostrar préstamos a recuperar en la ruta |
 | F8 | Reportes | 12–13 | 🟢 módulo `ADMIN` implementado en frontend: 9 reportes con filtros y exportación PDF/Excel desde datos ya cargados; sin endpoints nuevos |
-| F9 | Pruebas y validación | 13–15 | 🔴 sin tests automatizados |
+| F9 | Pruebas y validación | 13–15 | 🟡 suites Django para ventas/cierres y administración de usuarios (45 pruebas, 1 omitida por motor); faltan pruebas de frontend y CI |
 | F10 | Implementación, capacitación, informe final | 15–16 | 🔴 despliegue productivo pendiente: Nginx/Gunicorn, HTTPS y backups no configurados. PostgreSQL está activo en desarrollo local; esto no acredita una instancia productiva |
 
 ---
@@ -65,7 +65,7 @@ Descontrol de los **balones prestados** y de los **pagos parciales / fiado / val
 
 | Actor | Rol en el sistema | Qué hace |
 |---|---|---|
-| Gerente / dueño | `ADMIN` | Ve todo; autoriza anulaciones y condonaciones; reportes; asigna reparto; concilia vales FISE; recibe el efectivo y cuadra caja |
+| Gerente / dueño | `ADMIN` | Ve todo; autoriza anulaciones y condonaciones; reportes; asigna reparto; concilia vales FISE; recibe el efectivo y cuadra caja; administra usuarios, roles y credenciales desde `/usuarios` |
 | Encargado de almacén | `ALMACEN` | Entradas/salidas de balones, ajustes, stock, maestros (clientes y productos) |
 | Chofer de camión | `CHOFER` 🟢 | Traslados hacia/desde planta y entradas/salidas de balones (RN-11). |
 | Repartidor (5) | `REPARTIDOR` | Ve su ruta, registra entregas, préstamos y cobros desde el celular; solo ve lo suyo |
@@ -176,10 +176,11 @@ Fase de construcción entre paréntesis.
 - **Complementarios** 🟢 resumen ejecutivo, cierres vs cobros, inventario detallado y rankings de productos/repartidores/clientes. `/reportes` es exclusivo de `ADMIN`.
 
 ### Transversal — Seguridad (desde F5)
-- **RF-SEG-01** Inicio de sesión con roles.
-- **RF-SEG-02** Permisos por rol (el repartidor solo ve su ruta, sus ventas y sus cobros).
-- **RF-SEG-03** Auditoría de operaciones críticas (anulaciones, ajustes, condonaciones).
-- **RF-SEG-04** Búsqueda rápida de cliente por nombre/DNI/teléfono/direccion de venta.
+- **RF-SEG-01** 🟢 Inicio de sesión con roles.
+- **RF-SEG-02** 🟢 Permisos por rol (el repartidor solo ve su ruta, sus ventas y sus cobros). La matriz vigente se consulta en `/usuarios` → «Permisos por rol».
+- **RF-SEG-03** 🟡 Auditoría de operaciones críticas (anulaciones, ajustes, condonaciones). Implementado para **usuarios, roles y credenciales** en `RegistroAuditoria`; la auditoría de anulaciones, ajustes y condonaciones sigue pendiente.
+- **RF-SEG-04** 🟢 Búsqueda rápida de cliente por nombre/DNI/teléfono/direccion de venta.
+- **Administración de usuarios (sin RF formal):** 🟢 módulo `/usuarios` solo para `ADMIN`: alta de cuentas, edición de datos y rol, activar/desactivar, restablecer credenciales con contraseña temporal de un solo uso y bitácora de cambios. Las cuentas no se eliminan para no romper la trazabilidad de ventas, movimientos y cierres.
 
 > 🔶 **Falta un RF de maestro de clientes** (crear/editar/consultar). F2 v1.0 menciona "maestro de clientes" solo en el backlog de F6, y F3 define la tabla `Cliente`.
 
@@ -256,7 +257,7 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
 ├── package.json, vite.config.js    ├── manage.py, requirements.txt, .env.example
 ├── tailwind.config.js, .env.example├── config/            (settings, urls, wsgi)
 ├── README.md, AGENTS.md            └── apps/
-└── src/                                ├── usuarios/    🟢 User, auth por cookie, permisos
+└── src/                                ├── usuarios/    🟢 User, auth por cookie, permisos, auditoría
     ├── api/        (Axios client)      ├── clientes/    🟢 Cliente
     ├── context/    (AuthContext)       ├── productos/   🟢 Producto, PrecioHistorico
     ├── components/ (AppShell, Modal,   ├── inventario/  🟢 Movimiento, Prestamo, carga inicial
@@ -277,7 +278,8 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
 
 | Modelo | Campos / comportamiento |
 |---|---|
-| `usuarios.User` | `AbstractUser` + `rol` (`ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER`/`SECRETARIA`, default `REPARTIDOR`) + `telefono` |
+| `usuarios.User` | `AbstractUser` + `rol` (`ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER`/`SECRETARIA`, default `REPARTIDOR`) + `telefono` + `debe_cambiar_password` (obliga a reemplazar la contraseña temporal) |
+| `usuarios.RegistroAuditoria` | Bitácora de administración: `usuario` responsable, `accion` (crear/editar/rol/activar/desactivar/restablecer/contraseña propia), `objetivo` + `objetivo_username` (sobrevive a la baja de la cuenta), `detalle` y `fecha_hora`. Nunca guarda contraseñas ni tokens |
 | `clientes.Cliente` | `nombre`, `tipo` (`IDENTIFICADO`/`CASUAL`), `documento` (opcional según RN-15; se mantiene `unique` cuando se informa), `telefono`, `direccion_referencia`, `activo`, `creado_el`. El cliente casual se identifica por dirección |
 | `productos.Producto` | `nombre`, `marca`, `tipo_balon` (`mg`/`sg`/`pg`), `tamano`, `precio_actual`, `activo`, timestamps. **Stock calculado** (no columnas): `stock_llenos`, `stock_vacios`, `stock_prestados`, `stock_total`. `actualizar_precio()` atómico (cierra histórico vigente y crea uno nuevo) |
 | `productos.PrecioHistorico` | `producto` FK, `precio`, `fecha_inicio`, `fecha_fin` (opc.). Solo lectura por API |
@@ -290,7 +292,7 @@ Arquitectura objetivo de despliegue (F10; aún no implementada):
 | `reparto.Pedido` / `PedidoDetalle` | `cliente` (opcional), `zona` (opc.), `direccion`, `referencia`, `repartidor` (opc.), `fecha`, `estado`, `motivo_no_entrega`, `venta`, `total` calculado; detalles con `producto`, `cantidad`, `precio_unitario` |
 | `reparto.CierreCaja` | `repartidor`, `fecha`, totales de efectivo/Yape/FISE pendiente/fiado, `efectivo_entregado`, `diferencia`, `estado` (`PENDIENTE`/`CONCILIADO`), `conciliado_por`, `fecha_conciliacion` |
 
-**Aún no implementado (🔴):** auditoría de cambios y condonación de deudas (B-04 ⚠️). Los reportes son de solo lectura en el frontend; no crean modelos ni endpoints nuevos.
+**Aún no implementado (🔴):** auditoría de operaciones críticas (anulaciones, ajustes y condonaciones) y condonación de deudas (B-04 ⚠️). La bitácora de usuarios, roles y credenciales ya existe (B-10 parcial). Los reportes son de solo lectura en el frontend; no crean modelos ni endpoints nuevos.
 
 **Datos actuales de desarrollo (PostgreSQL):** maestros cargados por `seed_inventario` y datos ficticios de operación cargados por `seed_demo` (pedidos, ventas, pagos FISE, préstamos y un cierre del día). `seed_demo` es idempotente por día y solo debe usarse en desarrollo.
 
@@ -317,7 +319,7 @@ Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva com
 
 ## 11. Estado actual del código 
 
-### 11.1 Pantallas (10) — rutas protegidas por sesión salvo `/login`
+### 11.1 Pantallas (13) — rutas protegidas por sesión salvo `/login`
 
 | Ruta | Archivo | Roles | Estado |
 |---|---|---|---|
@@ -332,6 +334,8 @@ Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva com
 | `/prestamos/gestion` | `Inventario/GestionPrestamos.jsx` | ADMIN, REPARTIDOR | 🟢 API: filtros, vencimientos y devolución con producto de otra marca del mismo tamaño (RN-16) |
 | `/inventario` | `Inventario/PanelInventario.jsx` | ADMIN, ALMACEN, CHOFER | 🟢 API: stock calculado, movimientos, ajustes e histórico de precios; chofer sin edición de precios |
 | `/fise` | `FiseInbox.jsx` | ADMIN | 🟢 API: bandeja de vales pendientes/conciliados y conciliación por el dueño |
+| `/reportes` | `Reportes.jsx` | ADMIN | 🟢 nueve reportes con filtros y exportación PDF/Excel en el navegador, calculados desde los datos ya cargados |
+| `/usuarios` | `Usuarios.jsx` | ADMIN | 🟢 API: alta/edición de usuarios, rol, activar/desactivar, restablecimiento de credenciales con contraseña temporal de un solo uso, matriz de permisos y bitácora con filtros; el usuario afectado cambia su contraseña al ingresar |
 
 **Acceso y redirección por rol:** `HOME_BY_ROLE` (en `src/lib/roles.js`) deriva ADMIN → `/dashboard`, REPARTIDOR → `/ruta`, ALMACEN/CHOFER → `/inventario` y SECRETARIA → `/pedidos`, tanto al entrar a `/` como al intentar una ruta no autorizada. `/ruta`, `/pedidos` y el resto usan `ProtectedRoute` con listas explícitas de roles. `App.jsx` carga y normaliza todas las entidades desde la API; **ninguna pantalla importa `src/data/mock.js`**, que se conserva solo como referencia histórica. Matiz: `/ruta` la ve el dueño, pero el botón de registrar cierre solo aparece para `REPARTIDOR` (RN-20).
 
@@ -340,14 +344,14 @@ Construido **sobre lo que ya existía**, sin rehacerlo. La tabla se conserva com
 | Prefijo | Endpoints |
 |---|---|
 | `/health` | `GET` (público) |
-| `/api/auth/` | `POST login/`, `POST refresh/`, `POST logout/`, `GET me/`, `GET repartidores/` |
+| `/api/auth/` | `POST login/`, `POST refresh/`, `POST logout/`, `GET me/`, `POST cambiar-password/`, `GET repartidores/`, `GET/POST usuarios/`, `PATCH usuarios/{pk}/`, `POST usuarios/{pk}/activar|desactivar|restablecer-password/`, `GET permisos/`, `GET auditoria/` (solo `ADMIN`) |
 | `/api/clientes/` | CRUD; filtros `q`, `activo` |
 | `/api/productos/` | `catalogo/` (CRUD, filtros `marca`/`tipo`/`activo`), `catalogo/{pk}/actualizar-precio/`, `catalogo/actualizar-precios/` (masivo), `precios-historicos/` (solo lectura) |
 | `/api/inventario/` | `GET stock/`, `GET/POST carga-inicial/` (`items`, `prestamos`, `deudas`), `GET/POST movimientos/`, `GET/POST prestamos/`, `POST prestamos/{pk}/devolver/` |
 | `/api/ventas/` | `GET ventas/` (filtros `estado`, `cliente`), `POST ventas/{pk}/anular/` (solo dueño), `GET pagos/` (por defecto solo FISE), `POST pagos/{pk}/conciliar/` (solo dueño) |
 | `/api/reparto/` | `GET/POST zonas/`, `GET/POST pedidos/` (filtros `estado`, `fecha`), `POST pedidos/{pk}/asignar|entregar|no-entregar|reabrir/`, `GET/POST cierres/`, `POST cierres/{pk}/conciliar/` |
 
-Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historicos` → cualquier autenticado; lectura de movimientos/préstamos/ventas/pagos → cualquier autenticado, con aislamiento de repartidor a lo suyo; crear movimientos → `ADMIN`/`ALMACEN`/`CHOFER` (RN-11); crear préstamos y entregar pedidos → `ADMIN`/`REPARTIDOR`; `devolver` → `ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER` (chofer confirmado por RN-11); registrar pedidos → `ADMIN`/`SECRETARIA`/`REPARTIDOR`; asignar → `ADMIN`/`SECRETARIA`; conciliar FISE y cierres → solo `ADMIN`; registrar cierre → solo `REPARTIDOR` (RN-20). Altas/ediciones de clientes y productos → `ADMIN`/`ALMACEN`; carga inicial → `ADMIN`. Sin PUT/PATCH/DELETE en movimientos ni préstamos. Paginación de 20 (el frontend usa `rows()` en `src/api/client.js`).
+Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historicos` → cualquier autenticado; lectura de movimientos/préstamos/ventas/pagos → cualquier autenticado, con aislamiento de repartidor a lo suyo; crear movimientos → `ADMIN`/`ALMACEN`/`CHOFER` (RN-11); crear préstamos y entregar pedidos → `ADMIN`/`REPARTIDOR`; `devolver` → `ADMIN`/`REPARTIDOR`/`ALMACEN`/`CHOFER` (chofer confirmado por RN-11); registrar pedidos → `ADMIN`/`SECRETARIA`/`REPARTIDOR`; asignar → `ADMIN`/`SECRETARIA`; conciliar FISE y cierres → solo `ADMIN`; registrar cierre → solo `REPARTIDOR` (RN-20); administrar usuarios, roles, credenciales, matriz de permisos y bitácora → solo `ADMIN`; cambiar la contraseña propia → cualquier autenticado. No se permite `DELETE` de usuarios: se desactivan. Altas/ediciones de clientes y productos → `ADMIN`/`ALMACEN`; carga inicial → `ADMIN`. Sin PUT/PATCH/DELETE en movimientos ni préstamos. Paginación de 20 (el frontend usa `rows()` en `src/api/client.js`); usuarios y auditoría paginan de 50 en 50 con `page_size` hasta 200.
 
 ### 11.3 Riesgos y deuda técnica (estado actual)
 
@@ -358,9 +362,10 @@ Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historico
 5. `AJUSTE` negativo: código muerto (`cantidad` positiva). Resolver con `cantidad` con signo o campo `sentido` (B-02).
 6. ~~Login muestra contraseñas de prueba.~~ 🟢 **Corregido:** se quitaron del formulario de login.
 7. ~~`DEBUG=True`, `ALLOWED_HOSTS=['*']`, `SECRET_KEY` por defecto~~ 🟢 **Corregido:** `DEBUG`/`ALLOWED_HOSTS`/`DJANGO_SECRET_KEY` se leen de `.env` (clave efímera solo en desarrollo; obligatoria con `DEBUG=false`). `AUTH_COOKIE_SECURE` ya dependía del entorno y en producción debe ser `true`.
-8. Sin suite automatizada de tests, lint ni CI. Verificación actual: `npm run build`, `manage.py check` y `makemigrations --check --dry-run`, más smoke manual de endpoints. Los cambios de esta integración siguen **sin commit en Git**.
+8. 🟡 Suite automatizada parcial: `apps/ventas/tests.py` cubre cobros, cierres, anulaciones y FISE; `apps/usuarios/tests.py` cubre alta/edición de usuarios, roles, credenciales, matriz y bitácora (45 pruebas, 1 omitida por motor). Faltan pruebas de frontend, lint y CI. Verificación actual: `npm run build`, `manage.py check`, `makemigrations --check --dry-run` y `manage.py test`, más smoke manual de endpoints. Los cambios de esta integración siguen **sin commit en Git**.
 9. ~~README desactualizado.~~ 🟢 **Corregido:** incluye roles, endpoints, deudas, cierres y `seed_demo`.
-10. Pendiente: pagos posteriores a la entrega (RF-VEN-03), estado de cuenta (RF-VEN-07), préstamos a recuperar en la ruta (RF-REP-08), auditoría FISE, condonación (B-04 ⚠️), vista dedicada de cierre del dueño y despliegue productivo (D-01). F8 quedó cubierta con reportes calculados en el frontend.
+10. Pendiente: pagos posteriores a la entrega (RF-VEN-03), estado de cuenta (RF-VEN-07), préstamos a recuperar en la ruta (RF-REP-08), auditoría FISE, condonación (B-04 ⚠️) y despliegue productivo (D-01). F8 quedó cubierta con reportes calculados en el frontend.
+11. **Restablecimiento de credenciales:** no hay correo saliente; el `ADMIN` genera una contraseña temporal y la muestra una sola vez. El cambio obligatorio se aplica en el frontend y el backend expone `debe_cambiar_password`, pero la API aún no bloquea el resto de endpoints mientras el flag siga activo. Las sesiones renovables del usuario se invalidan al desactivar la cuenta o restablecer la contraseña.
 
 ### 11.4 Cobertura de reglas
 
@@ -384,7 +389,7 @@ Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historico
 
 ### 11.5 Brechas de documentación F2/F3 (resumen)
 - F2 v1.0 es un delta: reutiliza números de v0.1 (consolidado en §4 y §8). HU-05 y HU-12 se actualizaron (fecha opcional + 7 días). **16 de 33 HU sin definir** (HU-02, 03, 08, 09, 10, 13, 16, 17, 18, 19, 20, 21, 24, 26, 30, 31): derivarlas de los RF, no inventarlas.
-- Falta un RF de **maestro de clientes** (ya implementado en código) y de **administración de usuarios** (usar Django admin salvo indicación).
+- Falta un RF de **maestro de clientes** (ya implementado en código) y de **administración de usuarios** (implementado en `/usuarios` como módulo propio; falta formalizar el RF y retirar la dependencia del Django admin para esta tarea).
 - ~~No está claro quién registra los pedidos.~~ 🟢 Resuelto en Q4: dueño, secretaría y repartidor; se delega principalmente en secretaría (`/pedidos`).
 - D-01 de despliegue (§9): desarrollo local con PostgreSQL y nube para producción; aún sin configurar.
 
@@ -403,7 +408,7 @@ Permisos actuales (matriz completa en README): `me`, `stock`, `precios-historico
 | B-07 | Saldos iniciales: `Venta.es_saldo_inicial`, `Prestamo.es_saldo_inicial`; la carga inicial debe incluir **deudas** | 🟢 hecho: deudas como ventas fiadas de saldo inicial |
 | B-08 | `Prestamo`: `venta_origen`, devolución parcial; "vencido" calculado | 🟢 hecho excepto devolución parcial |
 | B-09 | Rol `CHOFER` | 🟢 hecho (migración `usuarios/0003_alter_user_rol.py`); permisos de RN-11 aplicados a movimientos |
-| B-10 | Auditoría (`RegistroAuditoria` o `django-simple-history`) | 🔴 pendiente |
+| B-10 | Auditoría (`RegistroAuditoria` o `django-simple-history`) | 🟢 parcial: `RegistroAuditoria` cubre usuarios, roles y credenciales. 🔴 faltan anulaciones, ajustes y condonaciones |
 | B-11 | Una sola fuente de precio (`precio_actual` derivado/sincronizado con `PrecioHistorico`) | 🟢 `actualizar_precio()` atómico lo cumple |
 | B-12 | Campos derivados de `Venta` en capa de servicio con `atomic` | 🟢 `registrar_entrega()` y `generar_cierre()` en `apps/ventas/services.py` |
 | B-13 | **Nuevo:** `Prestamo` con `venta_origen` no genera movimiento `PRESTAMO` (RN-17) | 🟢 hecho y verificado |
@@ -424,10 +429,9 @@ Tipos de `MovimientoInventario` implementados (B-02): `INGRESO` (llenos/vacíos 
 - Venta sin vacío → una pantalla crea venta **y** préstamo como dos registros (RN-04, RN-17).
 
 ### Pantallas conectadas y pendientes
-- **Conectadas a la API:** Dashboard del dueño, Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Ventas y cobros (incluye estado de cuenta, HU-15), Bandeja FISE, Reportes y Carga inicial. El dashboard reúne alertas de préstamos/fiados vencidos, pedidos no entregados y stock bajo (RN-21) a partir de los datos ya cargados por `App.jsx`, con gráficos interactivos de cobranza, estados de pedido y existencias que enlazan con esos filtros. El dueño concilia desde `/ruta` y `/fise`; el repartidor registra el cierre desde `/ruta`.
+- **Conectadas a la API:** Dashboard del dueño, Mi ruta, Pedidos y asignación, Registrar préstamo, Gestión de préstamos, Panel de inventario, Ventas y cobros (incluye estado de cuenta, HU-15), Bandeja FISE, Reportes, Carga inicial, Administración de usuarios y roles y Cierre de caja (`/cierres-caja`). El dashboard reúne alertas de préstamos/fiados vencidos, pedidos no entregados y stock bajo (RN-21) a partir de los datos ya cargados por `App.jsx`, con gráficos interactivos de cobranza, estados de pedido y existencias que enlazan con esos filtros. El dueño concilia efectivo desde `/cierres-caja` y vales desde `/fise`; el repartidor registra el cierre desde `/ruta`.
 - **Reportes (`/reportes`):** exclusivo de `ADMIN`. Reutiliza los datos de la sesión para nueve reportes filtrables por fecha, repartidor, zona y agrupación, con descarga PDF/Excel en el navegador.
-- **Falta:** Vista dedicada de Cierre de caja del dueño.
-- Usuarios: Django admin (⚠️ sin RF explícito).
+- **Usuarios (`/usuarios`):** exclusivo de `ADMIN`. Pestañas de usuarios, matriz de permisos por rol y bitácora; reemplaza la gestión manual por Django admin.
 
 
 ---
